@@ -1,0 +1,26 @@
+
+# Grafana provisioning configuration version.
+apiVersion: 1
+
+datasources:
+
+  # Register Loki as an available data source.
+  - name: Loki
+
+    # Specify the data source type.
+    type: loki
+
+    # Stable identifier for future dashboards.
+    uid: aegis-loki
+
+    # Grafana makes requests to Loki on our behalf.
+    access: proxy
+
+    # Internal Docker network address.
+    url: http://loki:3100
+
+    # Keep Prometheus as the default data source.
+    isDefault: false
+
+    # Manage configuration through this YAML file.
+    editable: false

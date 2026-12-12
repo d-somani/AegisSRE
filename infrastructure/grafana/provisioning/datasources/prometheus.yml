@@ -1,0 +1,45 @@
+
+# ============================================================
+# Grafana Prometheus Data Source Provisioning
+# ============================================================
+
+# Version of Grafana's provisioning configuration format.
+# This is NOT the Grafana or Prometheus software version.
+apiVersion: 1
+
+
+# List of data sources that Grafana should configure.
+datasources:
+
+  # Human-readable name displayed in Grafana.
+  - name: Prometheus
+
+    # Tell Grafana which data source plugin to use.
+    type: prometheus
+
+    # Unique identifier for this data source.
+    # Dashboards can reference this identifier.
+    uid: aegis-prometheus
+
+    # Proxy mode means the Grafana backend communicates
+    # with Prometheus on behalf of the user's browser.
+    access: proxy
+
+    # Internal Docker network address of Prometheus.
+    # We use the Docker service name instead of localhost.
+    url: http://prometheus:9090
+
+    # Select Prometheus as the default data source
+    # when creating new dashboards.
+    isDefault: true
+
+    # Additional Prometheus-specific configuration.
+    jsonData:
+
+      # Inform Grafana that Prometheus collects
+      # application metrics every 5 seconds.
+      timeInterval: 5s
+
+    # Prevent manual changes through the Grafana UI.
+    # Configuration is managed through this YAML file.
+    editable: false

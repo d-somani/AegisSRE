@@ -1,0 +1,56 @@
+
+# Global Alertmanager configuration.
+global:
+
+  # Default expiration period for alerts that do not
+  # provide an explicit end time.
+  resolve_timeout: 5m
+
+
+# Default routing configuration.
+route:
+
+  # Name of the receiver that handles notifications.
+  receiver: "aegis-local"
+
+  # Group alerts belonging to the same service.
+  group_by:
+    - service
+
+  # Wait briefly before sending the initial notification
+  # so related alerts can arrive and be grouped.
+  group_wait: 10s
+
+  # Minimum interval before notifying about changes
+  # to an existing alert group.
+  group_interval: 30s
+
+  # Repeat notifications for persistent alert groups
+  # that have not changed.
+  repeat_interval: 5m
+
+
+# Define notification destinations.
+receivers:
+
+  # Temporary receiver for local development.
+  # No external notification integration is configured.
+  # Alerts remain inspectable through Alertmanager's UI.
+  - name: "aegis-local"
+
+
+# Suppress less important related notifications.
+inhibit_rules:
+
+  # An active service-down alert is the source.
+  - source_matchers:
+      - 'alertname="OrderServiceDown"'
+
+    # High latency is the secondary notification.
+    target_matchers:
+      - 'alertname="OrderServiceHighLatency"'
+
+    # Apply inhibition only when both alerts refer
+    # to the same service.
+    equal:
+      - service

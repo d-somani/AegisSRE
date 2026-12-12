@@ -1,0 +1,477 @@
+
+# ============================================================
+# AegisSRE - Docker Compose Configuration
+# Day 4: Metrics, Alerting and Centralized Logging
+# ============================================================
+
+# Define the Docker Compose project name.
+# Docker uses this name as a prefix for containers,
+# networks and named volumes.
+name: aegis-sre
+
+
+# Define all services managed by Docker Compose.
+services:
+
+  # ==========================================================
+  # SERVICE 1: ORDER SERVICE
+  # Purpose: Simulated production microservice
+  # ==========================================================
+
+  order-service:
+
+    # Build the image using our local Dockerfile.
+    build:
+
+      # Directory containing application source code.
+      context: ./demo-apps/order-service
+
+      # Dockerfile used to build the application image.
+      dockerfile: Dockerfile
+
+    # Assign a name and version tag to the built image.
+    image: aegis-order-service:0.1.0
+
+    # Map host port 8001 to container port 8001.
+    # 127.0.0.1 restricts access to our local machine.
+    ports:
+      - "127.0.0.1:8001:8001"
+
+    # Environment variables passed to the Python application.
+    environment:
+
+      # Existing log directory.
+      LOG_DIR: /app/logs
+
+      # Internal address of our downstream microservice.
+      PAYMENT_SERVICE_URL: http://payment-service:8002
+
+      # Destination for distributed tracing data.
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
+    
+      
+
+    volumes:
+
+      # Shared named volume for application log files.
+      # Order Service writes logs to this volume.
+      # Grafana Alloy reads from the same volume.
+      - order-logs:/app/logs
+
+    # Configure Docker's own stdout logging system.
+    logging:
+
+      # Store container stdout and stderr using JSON files.
+      driver: json-file
+
+      options:
+
+        # Rotate Docker log files when they reach 10 MB.
+        max-size: "10m"
+
+        # Retain up to three Docker log files.
+        max-file: "3"
+
+    # Automatically restart the container after unexpected
+    # termination unless it was explicitly stopped.
+    restart: unless-stopped
+
+    # Limit memory consumption to 256 MB.
+    mem_limit: 256m
+
+    # Limit CPU consumption to half of one CPU's capacity.
+    cpus: 0.5
+
+    # Connect the service to our internal Docker network.
+    networks:
+      - aegis-network
+
+
+  # ==========================================================
+  # SERVICE 2: PROMETHEUS
+  # Purpose: Collect, store and analyze application metrics
+  # ==========================================================
+
+  prometheus:
+
+    # Official Prometheus Docker image.
+    # Pin a specific version for reproducibility.
+    image: prom/prometheus:v3.5.0
+
+    # Expose the Prometheus web interface locally.
+    ports:
+      - "127.0.0.1:9090:9090"
+
+    volumes:
+
+      # Bind mount the main Prometheus configuration file.
+      # The :ro suffix means read-only.
+      - ./infrastructure/prometheus/prometheus.yml:/etc/prometheus/prometheus.yml:ro
+
+      # Mount the custom alerting rules.
+      # These rules detect errors, latency and downtime.
+      - ./infrastructure/prometheus/alert_rules.yml:/etc/prometheus/alert_rules.yml:ro
+
+      # Persist historical metrics in a named volume.
+      # Data survives container removal and recreation.
+      - prometheus-data:/prometheus
+
+    # Override the default startup arguments.
+    command:
+
+      # Specify the main configuration file.
+      - "--config.file=/etc/prometheus/prometheus.yml"
+
+      # Directory used by the time-series database.
+      - "--storage.tsdb.path=/prometheus"
+
+      # Retain historical metrics for seven days.
+      - "--storage.tsdb.retention.time=7d"
+
+      # Configure a size-based retention threshold.
+      # This is not a strict filesystem storage quota.
+      - "--storage.tsdb.retention.size=1GB"
+
+    # Start Order Service and Alertmanager first.
+    # This controls startup order, not readiness.
+    depends_on:
+      - order-service
+      - alertmanager
+
+    restart: unless-stopped
+
+    # Limit resource consumption on our laptop.
+    mem_limit: 512m
+    cpus: 1.0
+
+    networks:
+      - aegis-network
+
+
+  # ==========================================================
+  # SERVICE 3: ALERTMANAGER
+  # Purpose: Manage alert notifications from Prometheus
+  # ==========================================================
+
+  alertmanager:
+
+    # Official Prometheus Alertmanager image.
+    image: prom/alertmanager:v0.28.1
+
+    # Publish the Alertmanager interface locally.
+    ports:
+      - "127.0.0.1:9093:9093"
+
+    volumes:
+
+      # Mount the Alertmanager configuration file.
+      - ./infrastructure/alertmanager/alertmanager.yml:/etc/alertmanager/alertmanager.yml:ro
+
+      # Persist Alertmanager state, including silences
+      # and notification history information.
+      - alertmanager-data:/alertmanager
+
+    command:
+
+      # Specify the configuration file.
+      - "--config.file=/etc/alertmanager/alertmanager.yml"
+
+      # Specify where persistent state is stored.
+      - "--storage.path=/alertmanager"
+
+      # Disable clustering because we are running
+      # only one Alertmanager instance locally.
+      - "--cluster.listen-address="
+
+    restart: unless-stopped
+
+    # Alertmanager requires relatively few resources
+    # for our small development environment.
+    mem_limit: 128m
+    cpus: 0.25
+
+    networks:
+      - aegis-network
+
+
+  # ==========================================================
+  # SERVICE 4: GRAFANA
+  # Purpose: Visualize metrics and investigate logs
+  # ==========================================================
+
+  grafana:
+
+    # Official Grafana Docker image.
+    image: grafana/grafana:12.0.2
+
+    # Expose the Grafana dashboard locally.
+    ports:
+      - "127.0.0.1:3000:3000"
+
+    # Environment variables configure Grafana at startup.
+    environment:
+
+      # Read credentials from environment variables.
+      GF_SECURITY_ADMIN_USER: ${GRAFANA_ADMIN_USER:-admin}
+
+      # Require a password to be supplied.
+      GF_SECURITY_ADMIN_PASSWORD: ${GRAFANA_ADMIN_PASSWORD:?Set Grafana password in .env}
+
+      # Disable anonymous access.
+      GF_AUTH_ANONYMOUS_ENABLED: "false"
+
+      # Disable usage reporting.
+      GF_ANALYTICS_REPORTING_ENABLED: "false"
+
+    volumes:
+
+      # Persist dashboards, users and Grafana settings.
+      - grafana-data:/var/lib/grafana
+
+      # Automatically configure Prometheus and Loki
+      # using our data source provisioning files.
+      - ./infrastructure/grafana/provisioning/datasources:/etc/grafana/provisioning/datasources:ro
+
+    # Start both Grafana data source services first.
+    # Grafana will query Prometheus for metrics
+    # and Loki for centralized logs.
+    depends_on:
+      - prometheus
+      - loki
+
+    restart: unless-stopped
+
+    # Limit Grafana's resource consumption.
+    mem_limit: 512m
+    cpus: 0.5
+
+    networks:
+      - aegis-network
+
+
+  # ==========================================================
+  # SERVICE 5: LOKI
+  # Purpose: Centralized log storage and querying
+  # Added on Day 4
+  # ==========================================================
+
+  loki:
+
+    # Official Grafana Loki Docker image.
+    image: grafana/loki:3.5.0
+
+    # Expose Loki's HTTP API locally.
+    # Our future AI agent will use this API to retrieve logs.
+    ports:
+      - "127.0.0.1:3100:3100"
+
+    volumes:
+
+      # Mount the Loki configuration file as read-only.
+      - ./infrastructure/loki/loki.yml:/etc/loki/local-config.yaml:ro
+
+      # Persist historical logs, chunks and index files.
+      - loki-data:/loki
+
+    command:
+
+      # Tell Loki which configuration file to load.
+      - "-config.file=/etc/loki/local-config.yaml"
+
+    restart: unless-stopped
+
+    # Loki handles log ingestion, indexing and querying,
+    # so it receives a slightly larger memory allocation.
+    mem_limit: 768m
+    cpus: 1.0
+
+    networks:
+      - aegis-network
+
+
+  # ==========================================================
+  # SERVICE 6: GRAFANA ALLOY
+  # Purpose: Discover, collect, process and forward logs
+  # Added on Day 4
+  # ==========================================================
+
+  alloy:
+
+    # Official Grafana Alloy Docker image.
+    image: grafana/alloy:v1.9.2
+
+    # Expose Alloy's component debugging interface locally.
+    ports:
+      - "127.0.0.1:12345:12345"
+
+    volumes:
+
+      # Alloy processing configuration.
+      - ./infrastructure/alloy/config.alloy:/etc/alloy/config.alloy:ro
+
+      # Read logs generated by Order Service.
+      - order-logs:/var/log/aegis:ro
+
+      # Read logs generated by Payment Service.
+      - payment-logs:/var/log/payment:ro
+
+      # Persist log reading offsets.
+      - alloy-data:/var/lib/alloy/data
+
+    command:
+
+      # Start the Alloy telemetry collector.
+      - "run"
+
+      # Listen on all container network interfaces
+      # so the debugging UI is accessible from Windows.
+      - "--server.http.listen-addr=0.0.0.0:12345"
+
+      # Specify the persistent component storage directory.
+      - "--storage.path=/var/lib/alloy/data"
+
+      # Disable anonymous usage reporting.
+      - "--disable-reporting"
+
+      # Specify the pipeline configuration file.
+      - "/etc/alloy/config.alloy"
+
+    # Start the log-producing and log-receiving services
+    # before starting the collector.
+    depends_on:
+      - order-service
+      - loki
+
+    restart: unless-stopped
+
+    # Alloy collects and forwards logs rather than
+    # storing the entire historical log database.
+    mem_limit: 256m
+    cpus: 0.5
+
+    networks:
+      - aegis-network
+
+
+  # Downstream simulated payment microservice.
+  payment-service:
+
+    # Build the independent Payment Service image.
+    build:
+      context: ./demo-apps/payment-service
+      dockerfile: Dockerfile
+
+    image: aegis-payment-service:0.1.0
+
+    # Make the demo API accessible from Windows.
+    ports:
+      - "127.0.0.1:8002:8002"
+
+    environment:
+
+      # Directory containing application log files.
+      LOG_DIR: /app/logs
+
+      # Send traces to the shared Jaeger instance.
+      OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: http://jaeger:4318/v1/traces
+
+    volumes:
+
+      # Separate log volume for Payment Service.
+      - payment-logs:/app/logs
+
+    logging:
+
+      # Limit the growth of Docker stdout logs.
+      driver: json-file
+
+      options:
+        max-size: "10m"
+        max-file: "3"
+
+    restart: unless-stopped
+
+    # Local development resource limits.
+    mem_limit: 256m
+    cpus: 0.5
+
+    # Allow communication with the other services.
+    networks:
+      - aegis-network
+
+
+
+  # Distributed tracing storage and query platform.
+  jaeger:
+
+    # Pinned Jaeger v2 image.
+    image: jaegertracing/jaeger:2.6.0
+
+    # Publish only the visualization interface.
+    ports:
+      - "127.0.0.1:16686:16686"
+
+    environment:
+
+      # Allow Jaeger's receivers and query interfaces
+      # to accept connections from other containers.
+      JAEGER_LISTEN_HOST: "0.0.0.0"
+
+    restart: unless-stopped
+
+    # Limit memory and CPU usage for local development.
+    mem_limit: 512m
+    cpus: 0.5
+
+    # OTLP receiver port 4318 remains accessible to
+    # containers connected to this network.
+    networks:
+      - aegis-network
+
+# ============================================================
+# NETWORK CONFIGURATION
+# ============================================================
+
+networks:
+
+  # Create a user-defined Docker bridge network.
+  # All six services communicate through this network.
+  #
+  # Docker DNS allows containers to resolve service names.
+  # Example:
+  # Grafana accesses Prometheus at http://prometheus:9090
+  # Alloy accesses Loki at http://loki:3100
+  aegis-network:
+
+    driver: bridge
+
+
+# ============================================================
+# PERSISTENT VOLUME CONFIGURATION
+# ============================================================
+
+volumes:
+
+  # Stores historical Prometheus time-series metrics.
+  prometheus-data:
+
+  # Stores Grafana dashboards, users and settings.
+  grafana-data:
+
+  # Stores Alertmanager silences and notification state.
+  alertmanager-data:
+
+  # Shared application log files.
+  # Order Service writes to this volume.
+  # Alloy reads from this volume.
+  order-logs:
+
+  # Stores centralized Loki logs, chunks and indexes.
+  loki-data:
+
+  # Stores Alloy file offsets and component state.
+  alloy-data:
+  
+
+  # NEW: Payment Service application log files.
+  payment-logs:

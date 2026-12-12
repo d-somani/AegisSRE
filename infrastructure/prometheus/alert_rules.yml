@@ -1,0 +1,106 @@
+
+# Prometheus organizes alerting rules into groups.
+groups:
+
+  # Logical group for Order Service alerts.
+  - name: order-service-alerts
+
+    # Rules evaluated within this group.
+    rules:
+
+      # RULE 1: Detect an unavailable monitoring target.
+      - alert: OrderServiceDown
+
+        # up becomes zero when Prometheus cannot
+        # successfully scrape the target.
+        expr: up{job="order-service"} == 0
+
+        # Require continuous failure for 15 seconds.
+        for: 15s
+
+        # Labels classify the alert and can be used
+        # by Alertmanager for notification routing.
+        labels:
+          severity: critical
+          service: order-service
+
+        # Annotations contain human-readable information.
+        annotations:
+          summary: "Order Service scrape failure"
+          description: "Prometheus cannot scrape Order Service."
+
+
+      # RULE 2: Detect a high HTTP server error rate.
+      - alert: OrderServiceHighErrorRate
+
+        # Calculate the recent HTTP 5xx percentage.
+        # Require both a high error rate and actual traffic.
+        expr: |
+          (
+            100 *
+            (
+              sum(
+                rate(http_requests_total{
+                  job="order-service",
+                  endpoint="/orders",
+                  status_code=~"5.."
+                }[1m])
+              )
+              or vector(0)
+            )
+            /
+            sum(
+              rate(http_requests_total{
+                job="order-service",
+                endpoint="/orders"
+              }[1m])
+            )
+          ) > 10
+          and
+          (
+            sum(
+              rate(http_requests_total{
+                job="order-service",
+                endpoint="/orders"
+              }[1m])
+            ) > 0
+          )
+
+        # Ignore brief spikes shorter than 30 seconds.
+        for: 30s
+
+        labels:
+          severity: critical
+          service: order-service
+
+        annotations:
+          summary: "High HTTP server error rate"
+          description: "Order Service HTTP 5xx rate is above 10%."
+
+
+      # RULE 3: Detect sustained high response latency.
+      - alert: OrderServiceHighLatency
+
+        # Estimate P95 latency from histogram buckets.
+        # Alert when P95 exceeds one second.
+        expr: |
+          histogram_quantile(
+            0.95,
+            sum by (le) (
+              rate(http_request_duration_seconds_bucket{
+                job="order-service",
+                endpoint="/orders"
+              }[1m])
+            )
+          ) > 1
+
+        # Require the problem to persist for 30 seconds.
+        for: 30s
+
+        labels:
+          severity: warning
+          service: order-service
+
+        annotations:
+          summary: "High Order Service latency"
+          description: "P95 request latency exceeds one second."

@@ -1,0 +1,98 @@
+
+# Disable multi-tenant authentication for our local demo.
+# Loki must not be exposed publicly with this configuration.
+auth_enabled: false
+
+# Configure the Loki HTTP server.
+server:
+
+  # Port used for receiving and querying logs.
+  http_listen_port: 3100
+
+
+# Configuration shared by Loki's internal components.
+common:
+
+  # Base directory for Loki's persistent files.
+  path_prefix: /loki
+
+  # Store one copy of the data because we are running
+  # only a single Loki instance.
+  replication_factor: 1
+
+  ring:
+
+    # Local address used by the single Loki instance.
+    instance_addr: 127.0.0.1
+
+    kvstore:
+
+      # Store internal coordination information in memory.
+      store: inmemory
+
+
+# Define how Loki organizes and indexes stored logs.
+schema_config:
+
+  configs:
+
+    # Apply this storage configuration to logs
+    # with timestamps from this date onward.
+    - from: 2024-01-01
+
+      # Use the TSDB indexing format.
+      store: tsdb
+
+      # Store log data on the local filesystem.
+      object_store: filesystem
+
+      # Use storage schema version 13.
+      schema: v13
+
+      index:
+
+        # Prefix used for index tables.
+        prefix: index_
+
+        # Organize index data into daily periods.
+        period: 24h
+
+
+# Configure physical storage.
+storage_config:
+
+  filesystem:
+
+    # Directory containing compressed log data.
+    directory: /loki/chunks
+
+
+# Configure historical log cleanup.
+compactor:
+
+  # Directory used during index compaction and cleanup.
+  working_directory: /loki/compactor
+
+  # Run the compaction process periodically.
+  compaction_interval: 10m
+
+  # Enable automatic deletion of expired logs.
+  retention_enabled: true
+
+  # Delay chunk deletion to allow index updates.
+  retention_delete_delay: 2h
+
+  # Store deletion requests on the local filesystem.
+  delete_request_store: filesystem
+
+
+# Configure limits applied to stored logs.
+limits_config:
+
+  # Keep logs for seven days.
+  retention_period: 168h
+
+
+# Disable anonymous usage reporting.
+analytics:
+  reporting_enabled: false

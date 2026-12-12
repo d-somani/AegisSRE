@@ -1,0 +1,26 @@
+
+# Grafana data source provisioning format.
+apiVersion: 1
+
+datasources:
+
+  # Display name shown inside Grafana.
+  - name: Jaeger
+
+    # Specify the Jaeger data source plugin.
+    type: jaeger
+
+    # Stable identifier for future trace links.
+    uid: aegis-jaeger
+
+    # Use the Grafana backend to query Jaeger.
+    access: proxy
+
+    # Internal Docker address of Jaeger's query service.
+    url: http://jaeger:16686
+
+    # Keep Prometheus as the default data source.
+    isDefault: false
+
+    # Manage this configuration through code.
+    editable: false

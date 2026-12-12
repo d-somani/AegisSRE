@@ -1,0 +1,27 @@
+
+# Web framework for implementing REST APIs.
+fastapi==0.165.2
+
+# ASGI server for running our FastAPI application.
+# The standard extra includes additional server dependencies.
+uvicorn[standard]==0.56.0
+
+# Library for collecting and exposing application metrics.
+prometheus-client==0.26.0
+
+# Data modelling and request validation.
+pydantic==2.14.4
+# HTTP client for communication between microservices.
+httpx
+
+# Provides the standard OpenTelemetry tracing interfaces.
+opentelemetry-api
+
+# Implements span creation, processing and sampling.
+opentelemetry-sdk
+
+# Exports completed spans using OTLP over HTTP.
+opentelemetry-exporter-otlp-proto-http
+
+# Automatically traces outgoing HTTPX requests.
+opentelemetry-instrumentation-httpx

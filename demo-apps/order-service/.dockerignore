@@ -1,0 +1,28 @@
+
+# Ignore Python bytecode and cache directories.
+__pycache__/
+*.pyc
+*.pyo
+
+# Ignore local virtual environments.
+.venv/
+venv/
+
+# Ignore version control metadata.
+.git/
+
+# Ignore environment files containing secrets.
+.env
+.env.*
+
+# Ignore local log files.
+*.log
+
+# Ignore testing caches.
+.pytest_cache/
+
+# Ignore editor configuration.
+.vscode/
+
+# Exclude generated application log directories.
+logs/

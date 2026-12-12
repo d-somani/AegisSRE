@@ -1,0 +1,87 @@
+
+# ============================================================
+# Prometheus Server Configuration
+# ============================================================
+
+global:
+
+  # Collect metrics from monitored applications
+  # every 5 seconds.
+  scrape_interval: 5s
+
+  # Maximum time Prometheus waits for a target
+  # to respond to a metrics collection request.
+  scrape_timeout: 3s
+
+  # Evaluate alerting rules every 5 seconds.
+  evaluation_interval: 5s
+
+
+# ============================================================
+# Alerting Rules
+# ============================================================
+
+rule_files:
+
+  # Load our custom alerting rules.
+  # This is the path inside the Prometheus container,
+  # not the path on our Windows machine.
+  - "/etc/prometheus/alert_rules.yml"
+
+
+# ============================================================
+# Alertmanager Configuration
+# ============================================================
+
+alerting:
+
+  # List of Alertmanager configurations.
+  alertmanagers:
+
+    # IMPORTANT: The hyphen before static_configs is
+    # mandatory because alertmanagers expects a list.
+    - static_configs:
+
+        # Address of our Alertmanager container.
+        # Docker DNS resolves the service name.
+        - targets:
+            - "alertmanager:9093"
+
+
+# ============================================================
+# Application Monitoring Configuration
+# ============================================================
+
+scrape_configs:
+
+  # Logical name of the monitored application.
+  - job_name: "order-service"
+
+    # API endpoint exposing Prometheus metrics.
+    metrics_path: "/metrics"
+
+    # Protocol used to communicate with the application.
+    scheme: "http"
+
+    # Manually specify the monitoring targets.
+    static_configs:
+
+      # Internal Docker address of Order Service.
+      # Prometheus collects metrics from:
+      # http://order-service:8001/metrics
+      - targets:
+          - "order-service:8001"
+  # Collect metrics from Payment Service.
+  - job_name: "payment-service"
+
+    # Prometheus exposition endpoint.
+    metrics_path: "/metrics"
+
+    # Communication protocol.
+    scheme: "http"
+
+    static_configs:
+
+      # Resolve the container through Docker DNS.
+      - targets:
+          - "payment-service:8002"
