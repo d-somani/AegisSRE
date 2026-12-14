@@ -1,0 +1,27 @@
+
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: payment-service
+  namespace: aegis-apps
+
+spec:
+
+  # Accessible within the Kubernetes cluster.
+  type: ClusterIP
+
+  # Select Payment Service Pods.
+  selector:
+    app: payment-service
+
+  ports:
+    - name: http
+
+      # Port used by other Kubernetes applications.
+      port: 8002
+
+      # Forward traffic to the named container port.
+      targetPort: http
+
+      protocol: TCP

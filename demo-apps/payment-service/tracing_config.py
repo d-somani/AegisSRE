@@ -36,6 +36,9 @@ def setup_tracing(service_name: str):
 
     Each microservice calls this function once during startup.
     """
+    # Skip tracing initialization when tracing is disabled.
+    if os.getenv("OTEL_SDK_DISABLED", "false").lower() == "true":
+        return trace.get_tracer(service_name)
 
     # Identify the application producing these spans.
     resource = Resource.create({

@@ -1,0 +1,10 @@
+# Separate applications from observability components.
+apiVersion: v1
+kind: Namespace
+
+metadata:
+  name: aegis-monitoring
+
+  labels:
+    project: aegis-sre
+    environment: local

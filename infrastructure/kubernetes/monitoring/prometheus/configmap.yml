@@ -1,0 +1,81 @@
+
+apiVersion: v1
+kind: ConfigMap
+
+metadata:
+  name: prometheus-config
+  namespace: aegis-monitoring
+
+data:
+
+  # Store the complete Prometheus configuration
+  # as a file inside the ConfigMap.
+  prometheus.yml: |
+
+    global:
+
+      # Collect metrics every five seconds.
+      scrape_interval: 5s
+
+      # Allow three seconds for each scrape.
+      scrape_timeout: 3s
+
+      evaluation_interval: 5s
+
+    scrape_configs:
+
+      # Dynamically discover application Pods.
+      - job_name: "aegis-apps"
+
+        metrics_path: "/metrics"
+
+        kubernetes_sd_configs:
+
+          - role: pod
+
+            # Restrict discovery to our application namespace.
+            namespaces:
+              names:
+                - aegis-apps
+
+        relabel_configs:
+
+          # Monitor only our two demo applications.
+          - source_labels:
+              - __meta_kubernetes_pod_label_app
+            action: keep
+            regex: "order-service|payment-service"
+
+          # Monitor only the declared HTTP container port.
+          - source_labels:
+              - __meta_kubernetes_pod_container_port_name
+            action: keep
+            regex: "http"
+
+          # Ignore Pods that are not in Running phase.
+          - source_labels:
+              - __meta_kubernetes_pod_phase
+            action: keep
+            regex: "Running"
+
+          # Add the Kubernetes namespace as a metric label.
+          - source_labels:
+              - __meta_kubernetes_namespace
+            target_label: namespace
+
+          # Identify the individual Pod.
+          - source_labels:
+              - __meta_kubernetes_pod_name
+            target_label: pod
+
+          # Identify the logical microservice.
+          - source_labels:
+              - __meta_kubernetes_pod_label_app
+            target_label: service
+
+      # Retrieve Kubernetes resource-state metrics.
+      - job_name: "kube-state-metrics"
+
+        static_configs:
+          - targets:
+              - "kube-state-metrics.aegis-monitoring.svc.cluster.local:8080"

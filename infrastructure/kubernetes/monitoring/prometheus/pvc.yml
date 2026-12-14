@@ -1,0 +1,20 @@
+
+apiVersion: v1
+kind: PersistentVolumeClaim
+
+metadata:
+  name: prometheus-data
+  namespace: aegis-monitoring
+
+spec:
+
+  # Allow read-write mounting from one node.
+  accessModes:
+    - ReadWriteOnce
+
+  resources:
+
+    requests:
+
+      # Request two GiB of persistent storage.
+      storage: 2Gi

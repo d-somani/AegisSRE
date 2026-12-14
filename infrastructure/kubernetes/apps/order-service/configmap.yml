@@ -1,0 +1,22 @@
+
+# Kubernetes core API.
+apiVersion: v1
+
+# Store non-sensitive application configuration.
+kind: ConfigMap
+
+metadata:
+  name: order-service-config
+  namespace: aegis-apps
+
+data:
+
+  # Application log directory.
+  LOG_DIR: "/app/logs"
+
+  # Kubernetes DNS address of Payment Service.
+  PAYMENT_SERVICE_URL: "http://payment-service:8002"
+
+  # Temporarily disable tracing until Jaeger
+  # is migrated into Kubernetes.
+  OTEL_SDK_DISABLED: "true"

@@ -1,0 +1,121 @@
+
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: prometheus
+  namespace: aegis-monitoring
+
+spec:
+
+  # One Prometheus instance for local development.
+  replicas: 1
+
+  # Avoid running two Prometheus writers against
+  # the same local TSDB during deployment updates.
+  strategy:
+    type: Recreate
+
+  selector:
+    matchLabels:
+      app: prometheus
+
+  template:
+
+    metadata:
+      labels:
+        app: prometheus
+
+    spec:
+
+      # Use the restricted discovery identity.
+      serviceAccountName: prometheus
+
+      # Configure permissions for persistent storage.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+
+      containers:
+
+        - name: prometheus
+
+          # Reuse our existing Prometheus version.
+          image: prom/prometheus:v3.5.0
+
+          imagePullPolicy: IfNotPresent
+
+          args:
+
+            # Load configuration from the ConfigMap.
+            - "--config.file=/etc/prometheus/prometheus.yml"
+
+            # Store metrics in the mounted PVC.
+            - "--storage.tsdb.path=/prometheus"
+
+            # Limit local storage consumption.
+            - "--storage.tsdb.retention.time=7d"
+            - "--storage.tsdb.retention.size=1GB"
+
+          ports:
+            - name: http
+              containerPort: 9090
+
+          resources:
+            requests:
+              cpu: "200m"
+              memory: "256Mi"
+            limits:
+              cpu: "1000m"
+              memory: "512Mi"
+
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+
+          # Verify Prometheus has started successfully.
+          startupProbe:
+            httpGet:
+              path: /-/ready
+              port: http
+            periodSeconds: 5
+            failureThreshold: 24
+
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: http
+            periodSeconds: 5
+
+          livenessProbe:
+            httpGet:
+              path: /-/healthy
+              port: http
+            periodSeconds: 10
+
+          volumeMounts:
+
+            # Mount configuration as read-only files.
+            - name: config
+              mountPath: /etc/prometheus
+              readOnly: true
+
+            # Persist Prometheus time-series data.
+            - name: data
+              mountPath: /prometheus
+
+      volumes:
+
+        # Configuration comes from a ConfigMap.
+        - name: config
+          configMap:
+            name: prometheus-config
+
+        # Persistent storage comes from a PVC.
+        - name: data
+          persistentVolumeClaim:
+            claimName: prometheus-data

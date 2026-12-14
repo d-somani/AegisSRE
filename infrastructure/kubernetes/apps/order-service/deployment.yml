@@ -91,23 +91,11 @@ spec:
               protocol: TCP
 
           # Configure application environment variables.
-          env:
+          envFrom:
 
-            # Use the directory created in our Dockerfile.
-            - name: LOG_DIR
-              value: "/app/logs"
-
-            # Future Payment Service address inside Kubernetes.
-            # Checkout will not work until it is deployed.
-            - name: PAYMENT_SERVICE_URL
-              value: "http://payment-service:8002"
-
-            # Temporarily disable trace recording because
-            # Jaeger has not been migrated into Kubernetes.
-            # This is supported by the OpenTelemetry SDK.
-            - name: OTEL_SDK_DISABLED
-              value: "true"
-
+            # Load environment variables from a ConfigMap.
+            - configMapRef:
+                name: order-service-config
           # Restrict container privileges.
           securityContext:
 

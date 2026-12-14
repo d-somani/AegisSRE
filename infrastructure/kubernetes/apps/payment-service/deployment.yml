@@ -1,0 +1,117 @@
+
+# Deployment API.
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: payment-service
+  namespace: aegis-apps
+
+  labels:
+    app: payment-service
+    project: aegis-sre
+
+spec:
+
+  # Keep resource consumption low on our laptop.
+  replicas: 1
+
+  # Retain previous revisions for rollback.
+  revisionHistoryLimit: 3
+
+  # Report stalled rollouts.
+  progressDeadlineSeconds: 180
+
+  strategy:
+    type: RollingUpdate
+
+    rollingUpdate:
+      maxUnavailable: 0
+      maxSurge: 1
+
+  # Identify Pods managed by this Deployment.
+  selector:
+    matchLabels:
+      app: payment-service
+
+  template:
+
+    metadata:
+
+      labels:
+        app: payment-service
+        project: aegis-sre
+
+    spec:
+
+      # Payment Service does not need Kubernetes API access.
+      automountServiceAccountToken: false
+
+      terminationGracePeriodSeconds: 30
+
+      containers:
+
+        - name: payment-service
+
+          # Previously created local Docker image.
+          image: aegis-payment-service:0.1.0
+
+          # Use the image imported into Kind.
+          imagePullPolicy: Never
+
+          ports:
+            - name: http
+              containerPort: 8002
+
+          # Load externalized configuration.
+          envFrom:
+            - configMapRef:
+                name: payment-service-config
+
+          # Run with restricted privileges.
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+
+            capabilities:
+              drop:
+                - ALL
+
+          # Configure scheduling requests and runtime limits.
+          resources:
+
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+
+          # Determine when startup has completed.
+          startupProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 30
+
+          # Determine traffic eligibility.
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 2
+
+          # Detect sustained process-health failures.
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: http
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3

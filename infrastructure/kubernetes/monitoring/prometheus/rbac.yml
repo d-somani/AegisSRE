@@ -1,0 +1,55 @@
+
+# Identity used by our Prometheus application.
+apiVersion: v1
+kind: ServiceAccount
+
+metadata:
+  name: prometheus
+  namespace: aegis-monitoring
+
+---
+
+# Define read-only permissions in the application namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+
+metadata:
+  name: prometheus-pod-discovery
+  namespace: aegis-apps
+
+rules:
+
+  # Empty API group represents the core Kubernetes API.
+  - apiGroups: [""]
+
+    # Prometheus only needs Pod information
+    # for this discovery configuration.
+    resources: ["pods"]
+
+    # No write or delete permissions.
+    verbs: ["get", "list", "watch"]
+
+---
+
+# Grant the monitoring identity access to application Pods.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+
+metadata:
+  name: prometheus-pod-discovery
+  namespace: aegis-apps
+
+subjects:
+
+  # Reference the Prometheus ServiceAccount
+  # from a different namespace.
+  - kind: ServiceAccount
+    name: prometheus
+    namespace: aegis-monitoring
+
+roleRef:
+
+  # Grant the permissions defined above.
+  kind: Role
+  name: prometheus-pod-discovery
+  apiGroup: rbac.authorization.k8s.io

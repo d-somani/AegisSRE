@@ -1,0 +1,15 @@
+
+apiVersion: v1
+kind: ConfigMap
+
+metadata:
+  name: payment-service-config
+  namespace: aegis-apps
+
+data:
+
+  # Directory for structured application logs.
+  LOG_DIR: "/app/logs"
+
+  # Jaeger will be configured in the migration phase.
+  OTEL_SDK_DISABLED: "true"
