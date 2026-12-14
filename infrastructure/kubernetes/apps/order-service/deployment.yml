@@ -1,0 +1,172 @@
+
+# ============================================================
+# AegisSRE Order Service Deployment
+# ============================================================
+
+# Deployment resources belong to the apps/v1 API.
+apiVersion: apps/v1
+
+# Specify that Kubernetes should create a Deployment.
+kind: Deployment
+
+metadata:
+
+  # Name of the Deployment.
+  name: order-service
+
+  # Place this resource inside our application namespace.
+  namespace: aegis-apps
+
+  labels:
+    app: order-service
+    project: aegis-sre
+
+spec:
+
+  # Initially run only one application replica.
+  replicas: 1
+
+  # Keep old ReplicaSet revisions for rollback.
+  revisionHistoryLimit: 3
+
+  # Report a failed rollout if progress stalls.
+  progressDeadlineSeconds: 180
+
+  # Configure how application updates are performed.
+  strategy:
+
+    # Replace old Pods gradually during an update.
+    type: RollingUpdate
+
+    rollingUpdate:
+
+      # Do not intentionally make an existing replica
+      # unavailable before its replacement becomes available.
+      maxUnavailable: 0
+
+      # Allow one additional Pod during the rollout.
+      maxSurge: 1
+
+  # Identify the Pods managed by this Deployment.
+  selector:
+    matchLabels:
+      app: order-service
+
+  # Blueprint used to create application Pods.
+  template:
+
+    metadata:
+
+      # These labels must match the Deployment selector.
+      labels:
+        app: order-service
+        project: aegis-sre
+
+    spec:
+
+      # The application does not require Kubernetes API access.
+      # Avoid automatically mounting service-account credentials.
+      automountServiceAccountToken: false
+
+      # Allow the application time to shut down gracefully.
+      terminationGracePeriodSeconds: 30
+
+      containers:
+
+        # Name of the container inside the Pod.
+        - name: order-service
+
+          # Use our existing locally built Docker image.
+          image: aegis-order-service:0.1.0
+
+          # Use the image loaded into Kind.
+          # Do not download it from an external registry.
+          imagePullPolicy: Never
+
+          ports:
+
+            # Describe the port used by our FastAPI server.
+            - name: http
+              containerPort: 8001
+              protocol: TCP
+
+          # Configure application environment variables.
+          env:
+
+            # Use the directory created in our Dockerfile.
+            - name: LOG_DIR
+              value: "/app/logs"
+
+            # Future Payment Service address inside Kubernetes.
+            # Checkout will not work until it is deployed.
+            - name: PAYMENT_SERVICE_URL
+              value: "http://payment-service:8002"
+
+            # Temporarily disable trace recording because
+            # Jaeger has not been migrated into Kubernetes.
+            # This is supported by the OpenTelemetry SDK.
+            - name: OTEL_SDK_DISABLED
+              value: "true"
+
+          # Restrict container privileges.
+          securityContext:
+
+            # Ensure the container does not run as root.
+            runAsNonRoot: true
+
+            # Match the user created in our Dockerfile.
+            runAsUser: 10001
+
+            # Prevent privilege escalation.
+            allowPrivilegeEscalation: false
+
+            # Drop unnecessary Linux capabilities.
+            capabilities:
+              drop:
+                - ALL
+
+          # Configure CPU and memory requirements.
+          resources:
+
+            # Resources considered during scheduling.
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+
+            # Maximum configured resource usage.
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+
+          # Check whether the application has finished starting.
+          startupProbe:
+
+            httpGet:
+              path: /health
+              port: http
+
+            periodSeconds: 2
+            timeoutSeconds: 2
+            failureThreshold: 30
+
+          # Determine whether this Pod should receive traffic.
+          readinessProbe:
+
+            httpGet:
+              path: /health
+              port: http
+
+            periodSeconds: 5
+            timeoutSeconds: 2
+            failureThreshold: 2
+
+          # Determine whether the application must be restarted.
+          livenessProbe:
+
+            httpGet:
+              path: /health
+              port: http
+
+            periodSeconds: 10
+            timeoutSeconds: 2
+            failureThreshold: 3

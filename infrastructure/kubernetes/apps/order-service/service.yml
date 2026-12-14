@@ -1,0 +1,40 @@
+
+# Use Kubernetes core API.
+apiVersion: v1
+
+# Create a stable networking Service.
+kind: Service
+
+metadata:
+
+  # Kubernetes DNS will use this Service name.
+  name: order-service
+
+  # Place the Service in our application namespace.
+  namespace: aegis-apps
+
+  labels:
+    app: order-service
+    project: aegis-sre
+
+spec:
+
+  # Make the Service accessible inside the cluster.
+  type: ClusterIP
+
+  # Route traffic to Pods with this label.
+  selector:
+    app: order-service
+
+  ports:
+
+    - name: http
+
+      # Network protocol.
+      protocol: TCP
+
+      # Port exposed through the Kubernetes Service.
+      port: 8001
+
+      # Named container port declared in deployment.yml.
+      targetPort: http

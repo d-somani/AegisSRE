@@ -1,0 +1,14 @@
+
+# Kind configuration API version.
+apiVersion: kind.x-k8s.io/v1alpha4
+
+# Specify that this configuration describes a cluster.
+kind: Cluster
+
+# Configure the nodes belonging to the cluster.
+nodes:
+
+  # Create a single control-plane node.
+  # Kind also allows application Pods to run on this node.
+  # This minimizes resource consumption on our laptop.
+  - role: control-plane

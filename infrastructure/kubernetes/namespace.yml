@@ -1,0 +1,16 @@
+
+# Kubernetes core API version.
+apiVersion: v1
+
+# Create a Namespace resource.
+kind: Namespace
+
+metadata:
+
+  # Name used to organize our application resources.
+  name: aegis-apps
+
+  # Metadata for identifying resources.
+  labels:
+    project: aegis-sre
+    environment: local
