@@ -1,0 +1,266 @@
+
+apiVersion: v1
+kind: ConfigMap
+
+metadata:
+  name: prometheus-alert-rules
+  namespace: aegis-monitoring
+
+data:
+
+  alert_rules.yml: |
+
+    groups:
+
+      # ==================================================
+      # Application-level alerts
+      # ==================================================
+
+      - name: aegis-application-alerts
+
+        rules:
+
+          # Detect individual application scrape failures.
+          - alert: ApplicationScrapeFailed
+
+            expr: |
+              up{job="aegis-apps"} == 0
+
+            for: 15s
+
+            labels:
+              severity: critical
+              category: application
+
+            annotations:
+
+              summary: "Application scrape failed"
+
+              description: >-
+                Prometheus cannot scrape
+                {{ $labels.service }}
+                on Pod {{ $labels.pod }}.
+
+          # Detect complete loss of healthy checkout targets.
+          - alert: OrderServiceMetricsUnavailable
+
+            expr: |
+              absent(up{
+                job="aegis-apps",
+                service="order-service"
+              } == 1)
+
+            for: 30s
+
+            labels:
+              severity: critical
+              category: observability
+              namespace: aegis-apps
+              service: order-service
+
+            annotations:
+              summary: "No healthy Order Service scrape targets"
+
+          # Detect high HTTP server error percentages.
+          - alert: ApplicationHighErrorRate
+
+            expr: |
+              (
+                100 *
+                sum by (namespace, service) (
+                  rate(http_requests_total{
+                    job="aegis-apps",
+                    endpoint=~"/orders|/checkout|/payments",
+                    status_code=~"5.."
+                  }[1m])
+                )
+                /
+                sum by (namespace, service) (
+                  rate(http_requests_total{
+                    job="aegis-apps",
+                    endpoint=~"/orders|/checkout|/payments"
+                  }[1m])
+                )
+              ) > 10
+              and on (namespace, service)
+              (
+                sum by (namespace, service) (
+                  rate(http_requests_total{
+                    job="aegis-apps",
+                    endpoint=~"/orders|/checkout|/payments"
+                  }[1m])
+                ) > 0.1
+              )
+
+            for: 30s
+
+            labels:
+              severity: critical
+              category: application
+
+            annotations:
+
+              summary: "High HTTP server error rate"
+
+              description: >-
+                {{ $labels.service }} has exceeded
+                a 10 percent HTTP 5xx error rate.
+
+          # Detect slow business operations.
+          - alert: ApplicationHighLatency
+
+            expr: |
+              histogram_quantile(
+                0.95,
+                sum by (namespace, service, le) (
+                  rate(http_request_duration_seconds_bucket{
+                    job="aegis-apps",
+                    endpoint=~"/orders|/checkout|/payments"
+                  }[1m])
+                )
+              ) > 1
+
+            for: 30s
+
+            labels:
+              severity: warning
+              category: application
+
+            annotations:
+
+              summary: "High application latency"
+
+              description: >-
+                P95 latency of {{ $labels.service }}
+                is above one second.
+
+
+      # ==================================================
+      # Kubernetes infrastructure alerts
+      # ==================================================
+
+      - name: aegis-kubernetes-alerts
+
+        rules:
+
+          # Detect insufficient available Deployment replicas.
+          - alert: DeploymentReplicasUnavailable
+
+            expr: |
+              kube_deployment_spec_replicas{
+                namespace="aegis-apps"
+              }
+              -
+              kube_deployment_status_replicas_available{
+                namespace="aegis-apps"
+              }
+              > 0
+
+            for: 45s
+
+            labels:
+              severity: critical
+              category: infrastructure
+
+            annotations:
+
+              summary: "Deployment has unavailable replicas"
+
+              description: >-
+                Deployment {{ $labels.deployment }}
+                has fewer available replicas than desired.
+
+          # Detect repeated container crashes.
+          - alert: ContainerCrashLooping
+
+            expr: |
+              max_over_time(
+                kube_pod_container_status_waiting_reason{
+                  namespace="aegis-apps",
+                  reason="CrashLoopBackOff"
+                }[1m]
+              ) == 1
+
+            for: 30s
+
+            labels:
+              severity: critical
+              category: infrastructure
+
+            annotations:
+
+              summary: "Container is crash looping"
+
+              description: >-
+                Container {{ $labels.container }}
+                in Pod {{ $labels.pod }}
+                repeatedly fails to start.
+
+          # Detect invalid or unavailable container images.
+          - alert: ContainerImageFailure
+
+            expr: |
+              kube_pod_container_status_waiting_reason{
+                namespace="aegis-apps",
+                reason=~"ErrImageNeverPull|ErrImagePull|ImagePullBackOff"
+              } == 1
+
+            for: 30s
+
+            labels:
+              severity: critical
+              category: infrastructure
+
+            annotations:
+
+              summary: "Container image failure"
+
+              description: >-
+                Pod {{ $labels.pod }} cannot start
+                container {{ $labels.container }}.
+                Reason: {{ $labels.reason }}.
+
+          # Detect a rollout exceeding its progress deadline.
+          - alert: DeploymentRolloutFailed
+
+            expr: |
+              kube_deployment_status_condition{
+                namespace="aegis-apps",
+                condition="Progressing",
+                status="false",
+                reason="ProgressDeadlineExceeded"
+              } == 1
+
+            for: 15s
+
+            labels:
+              severity: critical
+              category: infrastructure
+
+            annotations:
+              summary: "Deployment rollout failed"
+
+
+      # ==================================================
+      # Monitoring infrastructure alerts
+      # ==================================================
+
+      - name: aegis-observability-alerts
+
+        rules:
+
+          - alert: KubeStateMetricsUnavailable
+
+            expr: |
+              up{job="kube-state-metrics"} == 0
+              or
+              absent(up{job="kube-state-metrics"})
+
+            for: 30s
+
+            labels:
+              severity: warning
+              category: observability
+
+            annotations:
+              summary: "Kubernetes state metrics unavailable"

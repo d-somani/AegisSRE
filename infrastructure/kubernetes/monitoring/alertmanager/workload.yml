@@ -1,0 +1,132 @@
+
+# Persist silences and notification state.
+apiVersion: v1
+kind: PersistentVolumeClaim
+
+metadata:
+  name: alertmanager-data
+  namespace: aegis-monitoring
+
+spec:
+
+  accessModes:
+    - ReadWriteOnce
+
+  resources:
+    requests:
+      storage: 512Mi
+
+---
+
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: alertmanager
+  namespace: aegis-monitoring
+
+spec:
+
+  replicas: 1
+
+  strategy:
+    type: Recreate
+
+  selector:
+    matchLabels:
+      app: alertmanager
+
+  template:
+
+    metadata:
+      labels:
+        app: alertmanager
+
+    spec:
+
+      automountServiceAccountToken: false
+
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 65534
+        runAsGroup: 65534
+        fsGroup: 65534
+
+      containers:
+
+        - name: alertmanager
+
+          image: prom/alertmanager:v0.28.1
+
+          imagePullPolicy: IfNotPresent
+
+          args:
+
+            # Load the configuration.
+            - "--config.file=/etc/alertmanager/alertmanager.yml"
+
+            # Persist Alertmanager state.
+            - "--storage.path=/alertmanager"
+
+            # Disable peer clustering for a single replica.
+            - "--cluster.listen-address="
+
+          ports:
+            - name: http
+              containerPort: 9093
+
+          resources:
+
+            requests:
+              cpu: "50m"
+              memory: "64Mi"
+
+            limits:
+              cpu: "250m"
+              memory: "128Mi"
+
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: http
+            periodSeconds: 5
+
+          volumeMounts:
+
+            - name: config
+              mountPath: /etc/alertmanager
+              readOnly: true
+
+            - name: data
+              mountPath: /alertmanager
+
+      volumes:
+
+        - name: config
+          configMap:
+            name: alertmanager-config
+
+        - name: data
+          persistentVolumeClaim:
+            claimName: alertmanager-data
+
+---
+
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: alertmanager
+  namespace: aegis-monitoring
+
+spec:
+
+  type: ClusterIP
+
+  selector:
+    app: alertmanager
+
+  ports:
+    - name: http
+      port: 9093
+      targetPort: http

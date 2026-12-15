@@ -108,6 +108,11 @@ spec:
             - name: data
               mountPath: /prometheus
 
+            # Mount alert rules from our new ConfigMap.
+            - name: alert-rules
+              mountPath: /etc/prometheus/rules
+              readOnly: true
+
       volumes:
 
         # Configuration comes from a ConfigMap.
@@ -119,3 +124,8 @@ spec:
         - name: data
           persistentVolumeClaim:
             claimName: prometheus-data
+
+        # Provide application and infrastructure alert rules.
+        - name: alert-rules
+          configMap:
+            name: prometheus-alert-rules

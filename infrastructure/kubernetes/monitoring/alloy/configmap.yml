@@ -1,0 +1,103 @@
+
+apiVersion: v1
+kind: ConfigMap
+
+metadata:
+  name: alloy-config
+  namespace: aegis-monitoring
+
+data:
+
+  config.alloy: |
+
+    // Discover Pods using the Kubernetes API.
+    discovery.kubernetes "application_pods" {
+
+      role = "pod"
+
+      // Restrict discovery to our application namespace.
+      namespaces {
+        names = ["aegis-apps"]
+      }
+    }
+
+    // Transform Kubernetes metadata into useful log labels.
+    discovery.relabel "application_pods" {
+
+      targets = discovery.kubernetes.application_pods.targets
+
+      // Collect logs only from our two applications.
+      rule {
+        source_labels = ["__meta_kubernetes_pod_label_app"]
+        regex = "order-service|payment-service"
+        action = "keep"
+      }
+
+      // Attach the Kubernetes namespace.
+      rule {
+        source_labels = ["__meta_kubernetes_namespace"]
+        target_label = "namespace"
+      }
+
+      // Attach the logical service name.
+      rule {
+        source_labels = ["__meta_kubernetes_pod_label_app"]
+        target_label = "service"
+      }
+
+      // Attach the individual Pod identity.
+      rule {
+        source_labels = ["__meta_kubernetes_pod_name"]
+        target_label = "pod"
+      }
+
+      // Attach the container name.
+      rule {
+        source_labels = ["__meta_kubernetes_pod_container_name"]
+        target_label = "container"
+      }
+
+      rule {
+        target_label = "environment"
+        replacement = "local"
+      }
+    }
+
+    // Read container logs through Kubernetes.
+    loki.source.kubernetes "application_logs" {
+
+      targets = discovery.relabel.application_pods.output
+
+      // Forward logs to our processing component.
+      forward_to = [loki.process.application_logs.receiver]
+    }
+
+    // Parse structured JSON logs.
+    loki.process "application_logs" {
+
+      stage.json {
+
+        expressions = {
+          level = "level",
+        }
+      }
+
+      // Promote bounded log levels into indexed labels.
+      stage.labels {
+
+        values = {
+          level = "",
+        }
+      }
+
+      // Forward processed logs to Loki.
+      forward_to = [loki.write.local_loki.receiver]
+    }
+
+    // Send logs to the Loki Kubernetes Service.
+    loki.write "local_loki" {
+
+      endpoint {
+        url = "http://loki:3100/loki/api/v1/push"
+      }
+    }

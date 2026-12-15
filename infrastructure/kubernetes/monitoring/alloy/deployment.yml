@@ -1,0 +1,97 @@
+
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: alloy
+  namespace: aegis-monitoring
+
+spec:
+
+  # One collector is sufficient for our local cluster.
+  replicas: 1
+
+  # Avoid two collectors simultaneously collecting
+  # the same set of application logs during updates.
+  strategy:
+    type: Recreate
+
+  selector:
+    matchLabels:
+      app: alloy
+
+  template:
+
+    metadata:
+      labels:
+        app: alloy
+
+    spec:
+
+      # Use the restricted Pod-log collection identity.
+      serviceAccountName: alloy
+
+      containers:
+
+        - name: alloy
+
+          image: grafana/alloy:v1.9.2
+
+          imagePullPolicy: IfNotPresent
+
+          args:
+
+            - "run"
+
+            # Alloy administration interface.
+            - "--server.http.listen-addr=0.0.0.0:12345"
+
+            # Store local component state.
+            - "--storage.path=/var/lib/alloy/data"
+
+            - "--disable-reporting"
+
+            # Load our Kubernetes log configuration.
+            - "/etc/alloy/config.alloy"
+
+          ports:
+            - name: http
+              containerPort: 12345
+
+          resources:
+
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+
+            limits:
+              cpu: "500m"
+              memory: "256Mi"
+
+          securityContext:
+            allowPrivilegeEscalation: false
+
+          readinessProbe:
+            httpGet:
+              path: /-/ready
+              port: http
+            periodSeconds: 5
+
+          volumeMounts:
+
+            - name: config
+              mountPath: /etc/alloy
+              readOnly: true
+
+            - name: data
+              mountPath: /var/lib/alloy/data
+
+      volumes:
+
+        - name: config
+          configMap:
+            name: alloy-config
+
+        # Temporary collector state for this local experiment.
+        - name: data
+          emptyDir: {}

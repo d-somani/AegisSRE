@@ -1,0 +1,50 @@
+
+# Identity used by the Alloy log collector.
+apiVersion: v1
+kind: ServiceAccount
+
+metadata:
+  name: alloy
+  namespace: aegis-monitoring
+
+---
+
+# Read-only permissions inside the application namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+
+metadata:
+  name: alloy-pod-logs
+  namespace: aegis-apps
+
+rules:
+
+  # Discover application Pods.
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["get", "list", "watch"]
+
+  # Retrieve logs from discovered application Pods.
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+
+---
+
+# Grant the Alloy identity these permissions.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+
+metadata:
+  name: alloy-pod-logs
+  namespace: aegis-apps
+
+subjects:
+  - kind: ServiceAccount
+    name: alloy
+    namespace: aegis-monitoring
+
+roleRef:
+  kind: Role
+  name: alloy-pod-logs
+  apiGroup: rbac.authorization.k8s.io

@@ -1,0 +1,41 @@
+
+apiVersion: v1
+kind: ConfigMap
+
+metadata:
+  name: alertmanager-config
+  namespace: aegis-monitoring
+
+data:
+
+  alertmanager.yml: |
+
+    global:
+
+      resolve_timeout: 5m
+
+    route:
+
+      # Default local receiver.
+      receiver: "aegis-local"
+
+      # Group related alerts together.
+      group_by:
+        - alertname
+        - namespace
+        - service
+
+      # Allow related alerts to accumulate briefly.
+      group_wait: 10s
+
+      # Minimum interval for updates to an alert group.
+      group_interval: 30s
+
+      # Resend notifications for unresolved alerts.
+      repeat_interval: 5m
+
+    receivers:
+
+      # No external notification destination yet.
+      # Alerts remain visible through the Alertmanager UI.
+      - name: "aegis-local"

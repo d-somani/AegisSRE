@@ -8,8 +8,11 @@ metadata:
 
 data:
 
-  # Directory for structured application logs.
+  # Existing log directory.
   LOG_DIR: "/app/logs"
 
-  # Jaeger will be configured in the migration phase.
-  OTEL_SDK_DISABLED: "true"
+  # Enable distributed tracing.
+  OTEL_SDK_DISABLED: "false"
+
+  # Both applications export traces to the same Jaeger.
+  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: "http://jaeger.aegis-monitoring.svc.cluster.local:4318/v1/traces"

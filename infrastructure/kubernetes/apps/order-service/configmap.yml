@@ -1,8 +1,5 @@
 
-# Kubernetes core API.
 apiVersion: v1
-
-# Store non-sensitive application configuration.
 kind: ConfigMap
 
 metadata:
@@ -11,12 +8,14 @@ metadata:
 
 data:
 
-  # Application log directory.
+  # Existing application logging directory.
   LOG_DIR: "/app/logs"
 
-  # Kubernetes DNS address of Payment Service.
+  # Payment Service resides in the same namespace.
   PAYMENT_SERVICE_URL: "http://payment-service:8002"
 
-  # Temporarily disable tracing until Jaeger
-  # is migrated into Kubernetes.
-  OTEL_SDK_DISABLED: "true"
+  # Re-enable the OpenTelemetry SDK.
+  OTEL_SDK_DISABLED: "false"
+
+  # Jaeger resides in the monitoring namespace.
+  OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: "http://jaeger.aegis-monitoring.svc.cluster.local:4318/v1/traces"

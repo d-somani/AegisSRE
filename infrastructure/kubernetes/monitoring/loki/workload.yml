@@ -1,0 +1,149 @@
+
+# ==================================================
+# Persistent storage for Loki
+# ==================================================
+
+apiVersion: v1
+kind: PersistentVolumeClaim
+
+metadata:
+  name: loki-data
+  namespace: aegis-monitoring
+
+spec:
+
+  accessModes:
+    - ReadWriteOnce
+
+  resources:
+    requests:
+      storage: 2Gi
+
+---
+
+# ==================================================
+# Loki Deployment
+# ==================================================
+
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: loki
+  namespace: aegis-monitoring
+
+spec:
+
+  replicas: 1
+
+  # Avoid two instances writing to the same local storage.
+  strategy:
+    type: Recreate
+
+  selector:
+    matchLabels:
+      app: loki
+
+  template:
+
+    metadata:
+      labels:
+        app: loki
+
+    spec:
+
+      # Loki does not require Kubernetes API permissions.
+      automountServiceAccountToken: false
+
+      # Allow Loki's user to access the persistent volume.
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        fsGroup: 10001
+
+      containers:
+
+        - name: loki
+
+          image: grafana/loki:3.5.0
+
+          imagePullPolicy: IfNotPresent
+
+          args:
+
+            # Load the configuration mounted from ConfigMap.
+            - "-config.file=/etc/loki/loki.yml"
+
+          ports:
+            - name: http
+              containerPort: 3100
+
+          resources:
+
+            requests:
+              cpu: "150m"
+              memory: "256Mi"
+
+            limits:
+              cpu: "1000m"
+              memory: "768Mi"
+
+          startupProbe:
+            httpGet:
+              path: /ready
+              port: http
+            periodSeconds: 5
+            failureThreshold: 36
+
+          readinessProbe:
+            httpGet:
+              path: /ready
+              port: http
+            periodSeconds: 5
+
+          volumeMounts:
+
+            # Mount configuration as files.
+            - name: config
+              mountPath: /etc/loki
+              readOnly: true
+
+            # Persist Loki logs and indexes.
+            - name: data
+              mountPath: /loki
+
+      volumes:
+
+        - name: config
+          configMap:
+            name: loki-config
+
+        - name: data
+          persistentVolumeClaim:
+            claimName: loki-data
+
+---
+
+# ==================================================
+# Loki Service
+# ==================================================
+
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: loki
+  namespace: aegis-monitoring
+
+spec:
+
+  type: ClusterIP
+
+  selector:
+    app: loki
+
+  ports:
+    - name: http
+      port: 3100
+      targetPort: http

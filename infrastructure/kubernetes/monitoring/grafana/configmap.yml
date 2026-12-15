@@ -1,0 +1,62 @@
+
+apiVersion: v1
+kind: ConfigMap
+
+metadata:
+  name: grafana-datasources
+  namespace: aegis-monitoring
+
+data:
+
+  datasources.yml: |
+
+    apiVersion: 1
+
+    datasources:
+
+      # Metrics data source.
+      - name: Prometheus
+        type: prometheus
+        uid: aegis-prometheus
+        access: proxy
+        url: http://prometheus:9090
+        isDefault: true
+        editable: false
+
+        jsonData:
+          timeInterval: 5s
+
+      # Centralized application logs.
+      - name: Loki
+        type: loki
+        uid: aegis-loki
+        access: proxy
+        url: http://loki:3100
+        isDefault: false
+        editable: false
+
+        # Allow navigation from a log entry to Jaeger.
+        jsonData:
+          derivedFields:
+
+            - name: TraceID
+
+              # Extract a hexadecimal Trace ID from JSON logs.
+              matcherRegex: '"trace_id"\s*:\s*"([a-fA-F0-9]{32})"'
+
+              # Link to our Jaeger data source.
+              datasourceUid: aegis-jaeger
+
+              # Escape Grafana provisioning interpolation.
+              url: '$${__value.raw}'
+
+              urlDisplayLabel: View Trace
+
+      # Distributed tracing data source.
+      - name: Jaeger
+        type: jaeger
+        uid: aegis-jaeger
+        access: proxy
+        url: http://jaeger:16686
+        isDefault: false
+        editable: false

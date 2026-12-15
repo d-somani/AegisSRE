@@ -1,0 +1,113 @@
+
+# ==================================================
+# Jaeger distributed tracing Deployment
+# ==================================================
+
+apiVersion: apps/v1
+kind: Deployment
+
+metadata:
+  name: jaeger
+  namespace: aegis-monitoring
+
+spec:
+
+  # One Jaeger instance for local development.
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: jaeger
+
+  template:
+
+    metadata:
+      labels:
+        app: jaeger
+
+    spec:
+
+      # Jaeger does not need Kubernetes API access.
+      automountServiceAccountToken: false
+
+      containers:
+
+        - name: jaeger
+
+          # Reuse the version from Docker Compose.
+          image: jaegertracing/jaeger:2.6.0
+
+          imagePullPolicy: IfNotPresent
+
+          env:
+
+            # Accept connections from other Pods.
+            - name: JAEGER_LISTEN_HOST
+              value: "0.0.0.0"
+
+          ports:
+
+            # Jaeger visualization and query API.
+            - name: query
+              containerPort: 16686
+
+            # Receive traces over OTLP HTTP.
+            - name: otlp-http
+              containerPort: 4318
+
+            # Receive traces over OTLP gRPC.
+            - name: otlp-grpc
+              containerPort: 4317
+
+          resources:
+
+            requests:
+              cpu: "100m"
+              memory: "128Mi"
+
+            limits:
+              cpu: "500m"
+              memory: "512Mi"
+
+          # Verify that Jaeger's query port is available.
+          readinessProbe:
+            tcpSocket:
+              port: query
+            initialDelaySeconds: 5
+            periodSeconds: 5
+
+---
+
+# ==================================================
+# Jaeger Kubernetes Service
+# ==================================================
+
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: jaeger
+  namespace: aegis-monitoring
+
+spec:
+
+  type: ClusterIP
+
+  selector:
+    app: jaeger
+
+  ports:
+
+    # Used by Grafana and the Jaeger UI.
+    - name: query
+      port: 16686
+      targetPort: query
+
+    # Used by our FastAPI OpenTelemetry exporters.
+    - name: otlp-http
+      port: 4318
+      targetPort: otlp-http
+
+    - name: otlp-grpc
+      port: 4317
+      targetPort: otlp-grpc

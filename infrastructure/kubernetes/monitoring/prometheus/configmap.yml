@@ -22,6 +22,20 @@ data:
 
       evaluation_interval: 5s
 
+    # Load application and Kubernetes alerting rules.
+    rule_files:
+      - "/etc/prometheus/rules/alert_rules.yml"
+
+    # Forward firing alerts to Alertmanager.
+    alerting:
+
+      alertmanagers:
+
+        - static_configs:
+
+            - targets:
+                - "alertmanager:9093"
+
     scrape_configs:
 
       # Dynamically discover application Pods.

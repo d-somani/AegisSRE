@@ -1,0 +1,34 @@
+﻿apiVersion: v1
+data:
+  loki.yml: "\r\n# Disable multi-tenant authentication for our local demo.\r\n# Loki
+    must not be exposed publicly with this configuration.\r\nauth_enabled: false\r\n\r\n#
+    Configure the Loki HTTP server.\r\nserver:\r\n\r\n  # Port used for receiving
+    and querying logs.\r\n  http_listen_port: 3100\r\n\r\n\r\n# Configuration shared
+    by Loki's internal components.\r\ncommon:\r\n\r\n  # Base directory for Loki's
+    persistent files.\r\n  path_prefix: /loki\r\n\r\n  # Store one copy of the data
+    because we are running\r\n  # only a single Loki instance.\r\n  replication_factor:
+    1\r\n\r\n  ring:\r\n\r\n    # Local address used by the single Loki instance.\r\n
+    \   instance_addr: 127.0.0.1\r\n\r\n    kvstore:\r\n\r\n      # Store internal
+    coordination information in memory.\r\n      store: inmemory\r\n\r\n\r\n# Define
+    how Loki organizes and indexes stored logs.\r\nschema_config:\r\n\r\n  configs:\r\n\r\n
+    \   # Apply this storage configuration to logs\r\n    # with timestamps from this
+    date onward.\r\n    - from: 2024-01-01\r\n\r\n      # Use the TSDB indexing format.\r\n
+    \     store: tsdb\r\n\r\n      # Store log data on the local filesystem.\r\n      object_store:
+    filesystem\r\n\r\n      # Use storage schema version 13.\r\n      schema: v13\r\n\r\n
+    \     index:\r\n\r\n        # Prefix used for index tables.\r\n        prefix:
+    index_\r\n\r\n        # Organize index data into daily periods.\r\n        period:
+    24h\r\n\r\n\r\n# Configure physical storage.\r\nstorage_config:\r\n\r\n  filesystem:\r\n\r\n
+    \   # Directory containing compressed log data.\r\n    directory: /loki/chunks\r\n\r\n\r\n#
+    Configure historical log cleanup.\r\ncompactor:\r\n\r\n  # Directory used during
+    index compaction and cleanup.\r\n  working_directory: /loki/compactor\r\n\r\n
+    \ # Run the compaction process periodically.\r\n  compaction_interval: 10m\r\n\r\n
+    \ # Enable automatic deletion of expired logs.\r\n  retention_enabled: true\r\n\r\n
+    \ # Delay chunk deletion to allow index updates.\r\n  retention_delete_delay:
+    2h\r\n\r\n  # Store deletion requests on the local filesystem.\r\n  delete_request_store:
+    filesystem\r\n\r\n\r\n# Configure limits applied to stored logs.\r\nlimits_config:\r\n\r\n
+    \ # Keep logs for seven days.\r\n  retention_period: 168h\r\n\r\n\r\n# Disable
+    anonymous usage reporting.\r\nanalytics:\r\n  reporting_enabled: false\r\n"
+kind: ConfigMap
+metadata:
+  name: loki-config
+  namespace: aegis-monitoring
