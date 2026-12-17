@@ -16,26 +16,35 @@ data:
 
     route:
 
-      # Default local receiver.
-      receiver: "aegis-local"
+      # Deliver notifications to our backend.
+      receiver: "aegis-agent"
 
-      # Group related alerts together.
+      # Group related monitoring alerts.
       group_by:
+
         - alertname
+
         - namespace
+
         - service
 
-      # Allow related alerts to accumulate briefly.
+      # Wait briefly to collect related alerts.
       group_wait: 10s
 
-      # Minimum interval for updates to an alert group.
+      # Interval between updates to a group.
       group_interval: 30s
 
-      # Resend notifications for unresolved alerts.
+      # Repeat notification for ongoing incidents.
       repeat_interval: 5m
 
     receivers:
 
-      # No external notification destination yet.
-      # Alerts remain visible through the Alertmanager UI.
-      - name: "aegis-local"
+      - name: "aegis-agent"
+
+        webhook_configs:
+
+          # Kubernetes DNS address of our central backend.
+          - url: "http://aegis-backend.aegis-system.svc.cluster.local:8000/api/v1/webhooks/alertmanager"
+
+            # Notify the backend when an alert clears.
+            send_resolved: true

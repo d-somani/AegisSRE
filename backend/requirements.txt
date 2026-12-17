@@ -1,0 +1,8 @@
+# REST API framework.
+fastapi
+
+# ASGI server.
+uvicorn[standard]
+
+# Data validation and serialization.
+pydantic>=2,<3

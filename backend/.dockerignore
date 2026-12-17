@@ -1,0 +1,20 @@
+# Python environments and generated files.
+.venv/
+venv/
+__pycache__/
+*.pyc
+
+# Development artifacts.
+.pytest_cache/
+tests/
+.coverage
+
+# Credentials and local configuration.
+.env
+.env.*
+
+# Version control metadata.
+.git/
+
+# Application logs.
+*.log
