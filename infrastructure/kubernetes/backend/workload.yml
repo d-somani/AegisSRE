@@ -1,69 +1,157 @@
+# Kubernetes API for application deployments.
 apiVersion: apps/v1
+
 kind: Deployment
+
 metadata:
+
   name: aegis-backend
   namespace: aegis-system
+
 spec:
+
+  # One backend instance for our local environment.
   replicas: 1
+
+  # Temporarily retain Recreate to limit resource
+  # consumption during local application upgrades.
   strategy:
     type: Recreate
+
   selector:
+
     matchLabels:
       app: aegis-backend
+
   template:
+
     metadata:
+
       labels:
         app: aegis-backend
+
     spec:
+
+      # Backend does not currently need direct access
+      # to the Kubernetes API.
       automountServiceAccountToken: false
+
       containers:
+
         - name: aegis-backend
-          image: aegis-backend:0.1.0
+
+          # New PostgreSQL-backed backend image.
+          image: aegis-backend:0.2.0
+
+          # Image is loaded directly into Kind.
           imagePullPolicy: Never
+
           ports:
+
             - name: http
               containerPort: 8000
+
+          # Load database credentials from the Secret.
+          envFrom:
+
+            - secretRef:
+                name: aegis-postgres-secret
+
+          env:
+
+            # Internal Kubernetes DNS hostname.
+            - name: POSTGRES_HOST
+              value: postgres
+
+            # PostgreSQL network port.
+            - name: POSTGRES_PORT
+              value: "5432"
+
           securityContext:
+
+            # Prevent running as the root user.
             runAsNonRoot: true
+
             runAsUser: 10001
+
+            # Prevent additional privilege acquisition.
             allowPrivilegeEscalation: false
+
             capabilities:
+
+              # Remove unnecessary Linux capabilities.
               drop:
                 - ALL
+
           resources:
+
             requests:
               cpu: "100m"
               memory: "128Mi"
+
             limits:
               cpu: "500m"
               memory: "256Mi"
+
+          # Check whether FastAPI has started.
           startupProbe:
+
             httpGet:
               path: /health
               port: http
+
             periodSeconds: 2
             failureThreshold: 30
+
+          # Check whether the backend can handle
+          # database-backed requests.
           readinessProbe:
+
             httpGet:
-              path: /health
+              path: /ready
               port: http
+
             periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 2
+
+          # Check only whether FastAPI is alive.
           livenessProbe:
+
             httpGet:
               path: /health
               port: http
+
             periodSeconds: 10
+            timeoutSeconds: 3
+            failureThreshold: 3
+
 ---
+
+# Internal Kubernetes networking for the backend.
 apiVersion: v1
+
 kind: Service
+
 metadata:
+
   name: aegis-backend
   namespace: aegis-system
+
 spec:
+
+  # Expose the backend inside Kubernetes only.
   type: ClusterIP
+
   selector:
     app: aegis-backend
+
   ports:
+
     - name: http
+
+      # Service listening port.
       port: 8000
+
+      # Forward requests to the FastAPI container.
       targetPort: http

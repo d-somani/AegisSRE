@@ -1,0 +1,86 @@
+# Kubernetes API for batch processing.
+apiVersion: batch/v1
+
+kind: Job
+
+metadata:
+
+  # Use a release-specific migration Job name.
+  name: aegis-migrate-020
+
+  namespace: aegis-system
+
+spec:
+
+  # Retry a failed migration at most once.
+  backoffLimit: 1
+
+  # Prevent indefinitely running migration Jobs.
+  activeDeadlineSeconds: 300
+
+  template:
+
+    spec:
+
+      # Let the Job controller manage retries.
+      restartPolicy: Never
+
+      # Migration code does not require Kubernetes API access.
+      automountServiceAccountToken: false
+
+      containers:
+
+        - name: migration
+
+          # Use the same application image as the backend.
+          image: aegis-backend:0.2.0
+
+          # Use the image loaded into our Kind cluster.
+          imagePullPolicy: Never
+
+          # Replace the default FastAPI startup command.
+          command:
+            - python
+            - "-m"
+            - alembic
+            - upgrade
+            - head
+
+          # Retrieve database credentials securely
+          # from the existing Kubernetes Secret.
+          envFrom:
+            - secretRef:
+                name: aegis-postgres-secret
+
+          env:
+
+            # PostgreSQL Service hostname.
+            - name: POSTGRES_HOST
+              value: postgres
+
+            # PostgreSQL network port.
+            - name: POSTGRES_PORT
+              value: "5432"
+
+          securityContext:
+
+            # Run without root privileges.
+            runAsNonRoot: true
+            runAsUser: 10001
+
+            # Prevent privilege escalation.
+            allowPrivilegeEscalation: false
+
+            capabilities:
+              drop:
+                - ALL
+
+          resources:
+
+            requests:
+              cpu: "100m"
+              memory: "64Mi"
+
+            limits:
+              cpu: "500m"
+              memory: "256Mi"

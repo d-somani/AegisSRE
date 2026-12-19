@@ -1,62 +1,112 @@
-
+# Python logging utilities.
 import logging
 
+# Timezone-aware timestamps.
 from datetime import datetime, timezone
 
-from fastapi import FastAPI
+# FastAPI application and HTTP utilities.
+from fastapi import FastAPI, HTTPException, Request
 
+# Return custom JSON responses.
+from fastapi.responses import JSONResponse
+
+# SQLAlchemy SQL execution utility.
+from sqlalchemy import text
+
+# Database exception classes.
+from sqlalchemy.exc import (
+    SQLAlchemyError,
+    OperationalError,
+    InterfaceError,
+    TimeoutError
+)
+
+# Import the database engine.
+from app.core.database import get_engine
+
+# Import existing API routers.
 from app.routers import webhooks, incidents
 
 
-# Configure application logging for the initial backend.
+# Configure backend logging.
 logging.basicConfig(
     level=logging.INFO,
-    format="%(asctime)s %(levelname)s %(name)s %(message)s"
+    format=(
+        "%(asctime)s %(levelname)s "
+        "%(name)s %(message)s"
+    )
 )
 
+logger = logging.getLogger(__name__)
 
-# Create the central AegisSRE backend application.
+
+# Initialize FastAPI.
 app = FastAPI(
-
     title="AegisSRE Incident Management API",
-
     description=(
         "Incident ingestion and management backend "
         "for the AegisSRE autonomous SRE platform."
     ),
-
-    version="0.1.0"
+    version="0.2.0"
 )
 
 
-# Register webhook endpoints.
+# Register all existing routes.
 app.include_router(webhooks.router)
-
-
-# Register incident management endpoints.
 app.include_router(incidents.router)
+
+
+# Handle operational database failures.
+@app.exception_handler(OperationalError)
+@app.exception_handler(InterfaceError)
+@app.exception_handler(TimeoutError)
+async def database_exception_handler(
+    request: Request,
+    exc: Exception
+):
+    """
+    Return a controlled response when PostgreSQL
+    connectivity or connection allocation fails.
+    """
+
+    # Log the failure type without exposing
+    # credentials or SQL parameter values.
+    logger.error(
+        "Database operation unavailable: %s",
+        type(exc).__name__
+    )
+
+    # Return a retryable HTTP error.
+    return JSONResponse(
+        status_code=503,
+        content={
+            "detail": "Database temporarily unavailable"
+        }
+    )
 
 
 @app.get("/")
 def root():
     """
-    Return basic application information.
+    Return application metadata.
     """
 
     return {
         "service": "aegis-backend",
-        "version": "0.1.0",
-        "storage": "in-memory"
+        "version": "0.2.0",
+        "storage": "postgresql"
     }
 
 
 @app.get("/health")
 def health_check():
     """
-    Basic process-level health endpoint.
+    Liveness endpoint.
 
-    Later, we will introduce separate readiness checks
-    for PostgreSQL and RabbitMQ.
+    Checks whether the application process
+    can respond to HTTP requests.
+
+    Does not depend on PostgreSQL.
     """
 
     return {
@@ -65,4 +115,47 @@ def health_check():
         "timestamp": datetime.now(
             timezone.utc
         ).isoformat()
+    }
+
+
+@app.get("/ready")
+def readiness_check():
+    """
+    Readiness endpoint.
+
+    Checks whether the backend can access
+    its required incidents table.
+    """
+
+    try:
+
+        # Obtain a database connection.
+        with get_engine().connect() as connection:
+
+            # Verify database and table accessibility.
+            #
+            # This succeeds even when the incidents
+            # table contains zero records.
+            connection.execute(
+                text(
+                    "SELECT id FROM incidents LIMIT 1"
+                )
+            )
+
+    except (SQLAlchemyError, KeyError, ValueError):
+
+        # Avoid exposing internal database errors.
+        logger.warning(
+            "Database readiness check failed"
+        )
+
+        # Kubernetes treats HTTP 503 as a failed probe.
+        raise HTTPException(
+            status_code=503,
+            detail="Backend is not ready"
+        )
+
+    return {
+        "status": "ready",
+        "database": "available"
     }

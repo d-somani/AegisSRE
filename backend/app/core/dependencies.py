@@ -1,30 +1,31 @@
-
-from app.repositories.incident_repository import (
-    InMemoryIncidentRepository
+# Import the PostgreSQL implementation of our
+# incident repository interface.
+from app.repositories.postgres_incident_repository import (
+    PostgresIncidentRepository
 )
 
-from app.services.incident_service import (
-    IncidentService
-)
+# Import our existing incident business service.
+from app.services.incident_service import IncidentService
 
 
-# Create one shared repository instance for this process.
+# Create a shared repository instance.
 #
-# If we created a new repository for every HTTP request,
-# previously stored incidents would disappear from view.
-_repository = InMemoryIncidentRepository()
+# The repository no longer stores incidents in memory.
+# It creates database sessions when performing operations.
+_repository = PostgresIncidentRepository()
 
 
-# Inject the repository into our business service.
+# Inject the PostgreSQL repository into our
+# existing business service.
 _incident_service = IncidentService(_repository)
 
 
 def get_incident_service() -> IncidentService:
     """
-    FastAPI dependency provider.
+    Provide the incident service to FastAPI endpoints.
 
-    Routes can request an IncidentService without
-    constructing its dependencies themselves.
+    The API layer does not need to know which
+    database implementation is being used.
     """
 
     return _incident_service

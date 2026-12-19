@@ -6,3 +6,13 @@ uvicorn[standard]
 
 # Data validation and serialization.
 pydantic>=2,<3
+
+
+# ORM for interacting with relational databases.
+SQLAlchemy>=2.0,<2.1
+
+# PostgreSQL database driver for Python.
+psycopg[binary]>=3.2,<4
+
+# Database schema migration management.
+alembic>=1.14,<2

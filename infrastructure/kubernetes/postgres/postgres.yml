@@ -1,0 +1,180 @@
+# Internal Kubernetes Service for PostgreSQL.
+apiVersion: v1
+
+kind: Service
+
+metadata:
+
+  # Other applications use this name to connect.
+  name: postgres
+
+  # Keep our database inside the backend namespace.
+  namespace: aegis-system
+
+spec:
+
+  # Headless Service provides stable network identities
+  # for Pods managed by the StatefulSet.
+  clusterIP: None
+
+  # Route traffic to PostgreSQL Pods with this label.
+  selector:
+    app: postgres
+
+  ports:
+
+    - name: postgres
+
+      # Default PostgreSQL network port.
+      port: 5432
+
+      # Port PostgreSQL listens on inside the container.
+      targetPort: 5432
+
+---
+# Three hyphens separate two Kubernetes resources
+# inside the same YAML file.
+
+apiVersion: apps/v1
+
+kind: StatefulSet
+
+metadata:
+
+  name: postgres
+  namespace: aegis-system
+
+spec:
+
+  # Reference the headless Service defined above.
+  serviceName: postgres
+
+  # Use a single PostgreSQL instance on our laptop.
+  # Increasing replicas alone would NOT create
+  # a correctly replicated PostgreSQL cluster.
+  replicas: 1
+
+  selector:
+
+    # Select Pods managed by this StatefulSet.
+    matchLabels:
+      app: postgres
+
+  template:
+
+    metadata:
+
+      # These labels will be attached to our Pod.
+      labels:
+        app: postgres
+
+    spec:
+
+      # PostgreSQL does not need Kubernetes API access.
+      automountServiceAccountToken: false
+
+      # Give PostgreSQL time to shut down cleanly.
+      terminationGracePeriodSeconds: 30
+
+      containers:
+
+        - name: postgres
+
+          # Official open-source PostgreSQL image.
+          # Use major version 17 instead of latest.
+          image: postgres:17-alpine
+
+          imagePullPolicy: IfNotPresent
+
+          ports:
+
+            - name: postgres
+              containerPort: 5432
+
+          # Load database credentials from the Secret.
+          envFrom:
+
+            - secretRef:
+                name: aegis-postgres-secret
+
+          env:
+
+            # Store database files in a subdirectory
+            # of the mounted persistent volume.
+            - name: PGDATA
+              value: /var/lib/postgresql/data/pgdata
+
+          resources:
+
+            # Resources Kubernetes considers when
+            # scheduling this container.
+            requests:
+              cpu: 100m
+              memory: 128Mi
+
+            # Maximum resources for our local setup.
+            limits:
+              cpu: 500m
+              memory: 512Mi
+
+          # Lightweight PostgreSQL settings suitable
+          # for a small local development database.
+          args:
+            - "-c"
+            - "max_connections=30"
+            - "-c"
+            - "shared_buffers=64MB"
+
+          # Check whether PostgreSQL has finished starting.
+          startupProbe:
+
+            exec:
+              command:
+                - pg_isready
+                - "-h"
+                - "127.0.0.1"
+
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 30
+
+          # Only accept normal Service traffic when
+          # PostgreSQL is ready to accept connections.
+          readinessProbe:
+
+            exec:
+              command:
+                - pg_isready
+                - "-h"
+                - "127.0.0.1"
+
+            periodSeconds: 5
+            timeoutSeconds: 3
+            failureThreshold: 3
+
+          volumeMounts:
+
+            # Connect our persistent storage to
+            # PostgreSQL's data directory.
+            - name: postgres-data
+              mountPath: /var/lib/postgresql/data
+
+  # Automatically create a persistent storage claim
+  # for each Pod managed by this StatefulSet.
+  volumeClaimTemplates:
+
+    - metadata:
+        name: postgres-data
+
+      spec:
+
+        # Allow read/write mounting from one node.
+        accessModes:
+          - ReadWriteOnce
+
+        resources:
+
+          requests:
+
+            # Request 2 GB (2 GiB) of persistent storage.
+            storage: 2Gi
