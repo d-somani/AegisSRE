@@ -17,7 +17,8 @@ from app.core.database import (
 # in Base.metadata.
 from app.models.incident import IncidentModel
 
-
+# Register the evidence table in SQLAlchemy metadata.
+from app.models.evidence import EvidenceBundleModel
 # Access the Alembic configuration.
 config = context.config
 

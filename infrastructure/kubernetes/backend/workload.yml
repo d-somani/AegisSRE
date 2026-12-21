@@ -32,18 +32,20 @@ spec:
 
     spec:
 
-      # Backend does not currently need direct access
-      # to the Kubernetes API.
-      automountServiceAccountToken: false
+      # Use our dedicated read-only investigation identity.
+      serviceAccountName: aegis-investigator
+
+      # Mount credentials for in-cluster authentication.
+      automountServiceAccountToken: true
 
       containers:
 
         - name: aegis-backend
 
-          # New PostgreSQL-backed backend image.
-          image: aegis-backend:0.2.0
+          # Backend release containing the investigation API.
+          image: aegis-backend:0.4.0
 
-          # Image is loaded directly into Kind.
+          # Do not attempt to download it from a registry.
           imagePullPolicy: Never
 
           ports:
@@ -66,6 +68,19 @@ spec:
             # PostgreSQL network port.
             - name: POSTGRES_PORT
               value: "5432"
+
+            # Internal Prometheus service address.
+            - name: PROMETHEUS_URL
+              value: "http://prometheus.aegis-monitoring.svc.cluster.local:9090"
+
+            # Internal Loki service address.
+            - name: LOKI_URL
+              value: "http://loki.aegis-monitoring.svc.cluster.local:3100"
+
+            # Tell our future investigation service to use
+            # Kubernetes ServiceAccount authentication.
+            - name: KUBERNETES_IN_CLUSTER
+              value: "true"
 
           securityContext:
 

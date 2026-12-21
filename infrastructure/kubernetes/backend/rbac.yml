@@ -1,0 +1,64 @@
+# Identity used by the AegisSRE investigation backend.
+apiVersion: v1
+kind: ServiceAccount
+
+metadata:
+  name: aegis-investigator
+  namespace: aegis-system
+
+# Do not automatically mount credentials unless
+# a workload explicitly requests them.
+automountServiceAccountToken: false
+
+---
+
+# Read-only permissions for application investigation.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+
+metadata:
+  name: aegis-investigator-reader
+  namespace: aegis-apps
+
+rules:
+
+  # Pods and events belong to the core API group.
+  - apiGroups: [""]
+    resources:
+      - pods
+      - events
+
+    # Only allow read operations.
+    verbs:
+      - get
+      - list
+
+  # Deployments belong to the apps API group.
+  - apiGroups: ["apps"]
+    resources:
+      - deployments
+
+    # Our collector only reads individual deployments.
+    verbs:
+      - get
+
+---
+
+# Assign application-namespace permissions to the
+# ServiceAccount located in the backend namespace.
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+
+metadata:
+  name: aegis-investigator-reader-binding
+  namespace: aegis-apps
+
+subjects:
+  - kind: ServiceAccount
+    name: aegis-investigator
+    namespace: aegis-system
+
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: aegis-investigator-reader

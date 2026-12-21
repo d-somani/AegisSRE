@@ -24,8 +24,12 @@ from sqlalchemy.exc import (
 # Import the database engine.
 from app.core.database import get_engine
 
-# Import existing API routers.
-from app.routers import webhooks, incidents
+# Import all application routers.
+from app.routers import (
+    webhooks,
+    incidents,
+    investigations,
+)
 
 
 # Configure backend logging.
@@ -47,13 +51,15 @@ app = FastAPI(
         "Incident ingestion and management backend "
         "for the AegisSRE autonomous SRE platform."
     ),
-    version="0.2.0"
+    version="0.4.0"
 )
 
 
 # Register all existing routes.
 app.include_router(webhooks.router)
 app.include_router(incidents.router)
+# Register investigation endpoints.
+app.include_router(investigations.router)
 
 
 # Handle operational database failures.
@@ -93,7 +99,7 @@ def root():
 
     return {
         "service": "aegis-backend",
-        "version": "0.2.0",
+        "version": "0.4.0",
         "storage": "postgresql"
     }
 
@@ -124,7 +130,7 @@ def readiness_check():
     Readiness endpoint.
 
     Checks whether the backend can access
-    its required incidents table.
+    its required incidents and evidence tables.
     """
 
     try:
@@ -140,6 +146,11 @@ def readiness_check():
                 text(
                     "SELECT id FROM incidents LIMIT 1"
                 )
+            )
+
+            # Verify that the evidence table is also available.
+            connection.execute(
+                text("SELECT id FROM evidence_bundles LIMIT 1")
             )
 
     except (SQLAlchemyError, KeyError, ValueError):
