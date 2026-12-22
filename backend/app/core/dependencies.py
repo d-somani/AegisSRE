@@ -3,6 +3,7 @@ from collections.abc import Iterator
 from contextlib import ExitStack, contextmanager
 
 from app.integrations.http_client import HTTPClient
+from app.integrations.jaeger import JaegerClient
 from app.integrations.kubernetes_client import KubernetesClient
 from app.integrations.loki import LokiClient
 from app.integrations.prometheus import PrometheusClient
@@ -58,21 +59,64 @@ def get_evidence_repository() -> EvidenceRepository:
 
 @contextmanager
 def investigation_context() -> Iterator[InvestigationService]:
-    """Open integration clients for one investigation and close them on exit."""
-    prometheus_url = os.getenv("PROMETHEUS_URL", "http://127.0.0.1:19090")
-    loki_url = os.getenv("LOKI_URL", "http://127.0.0.1:13100")
-    in_cluster = os.getenv("KUBERNETES_IN_CLUSTER", "false").lower() == "true"
+    """
+    Manage the lifecycle of investigation integrations.
+    """
 
-    # If initialization fails partway through, close the clients already opened.
+    # Local defaults use Kubernetes port-forwarding.
+    prometheus_url = os.getenv(
+        "PROMETHEUS_URL",
+        "http://127.0.0.1:19090",
+    )
+
+    loki_url = os.getenv(
+        "LOKI_URL",
+        "http://127.0.0.1:13100",
+    )
+
+    jaeger_url = os.getenv(
+        "JAEGER_URL",
+        "http://127.0.0.1:16686",
+    )
+
+    in_cluster = (
+        os.getenv(
+            "KUBERNETES_IN_CLUSTER",
+            "false",
+        ).lower() == "true"
+    )
+
+    # ExitStack automatically closes initialized clients,
+    # including when an investigation raises an exception.
     with ExitStack() as stack:
-        prom_http = stack.enter_context(HTTPClient(prometheus_url))
-        loki_http = stack.enter_context(HTTPClient(loki_url))
-        kubernetes = stack.enter_context(KubernetesClient.from_environment(in_cluster=in_cluster))
+
+        prom_http = stack.enter_context(
+            HTTPClient(prometheus_url)
+        )
+
+        loki_http = stack.enter_context(
+            HTTPClient(loki_url)
+        )
+
+        jaeger_http = stack.enter_context(
+            HTTPClient(jaeger_url)
+        )
+
+        kubernetes = stack.enter_context(
+            KubernetesClient.from_environment(
+                in_cluster=in_cluster
+            )
+        )
+
+        # Inject all four integrations.
         evidence_service = EvidenceService(
             prometheus=PrometheusClient(prom_http),
             loki=LokiClient(loki_http),
             kubernetes=kubernetes,
+            jaeger=JaegerClient(jaeger_http),
         )
+
+        # Reuse our existing PostgreSQL repositories.
         yield InvestigationService(
             incident_repository=_repository,
             evidence_repository=_evidence_repository,

@@ -1,3 +1,4 @@
+import json
 import re
 
 from datetime import datetime, timedelta, timezone
@@ -5,6 +6,8 @@ from typing import Any, Callable
 from uuid import UUID
 
 from app.integrations.http_client import IntegrationError
+from app.integrations.jaeger import JaegerClient
+from app.services.trace_analyzer import TraceAnalyzer
 
 from app.integrations.prometheus import PrometheusClient
 from app.integrations.loki import LokiClient
@@ -27,18 +30,27 @@ class EvidenceService:
 
     ALLOWED_NAMESPACES = {"aegis-apps"}
 
+    # Restrict trace collection to known demo business endpoints.
+    BUSINESS_OPERATIONS = {
+        "order-service": "POST /checkout",
+        "payment-service": "POST /payments",
+    }
+    MAX_TRACES = 20
+    MAX_CORRELATED_TRACES = 5
+    SLOW_THRESHOLD_MS = 1000
+
     def __init__(
         self,
         prometheus: PrometheusClient,
         loki: LokiClient,
-        kubernetes: KubernetesClient
+        kubernetes: KubernetesClient,
+        jaeger: JaegerClient,
     ):
-
-        # Dependency injection makes each integration
-        # independently replaceable and testable.
+        """Inject all four observability integrations."""
         self.prometheus = prometheus
         self.loki = loki
         self.kubernetes = kubernetes
+        self.jaeger = jaeger
 
     def _capture(
         self,
@@ -96,6 +108,79 @@ class EvidenceService:
         )
 
         return self.loki.flatten_logs(streams)
+
+    def _collect_traces(
+        self,
+        service: str,
+        start: datetime,
+        end: datetime,
+    ) -> list[dict[str, Any]]:
+        """Retrieve and analyze business-operation traces."""
+        operation = self.BUSINESS_OPERATIONS.get(service)
+        if operation is None:
+            raise IntegrationError("No trace collection policy for service")
+
+        raw_traces = self.jaeger.search_traces(
+            service=service,
+            operation=operation,
+            start=start,
+            end=end,
+            limit=self.MAX_TRACES,
+        )
+        return [
+            TraceAnalyzer.analyze(trace, slow_threshold_ms=self.SLOW_THRESHOLD_MS)
+            for trace in raw_traces
+        ]
+
+    @staticmethod
+    def _collect_dependencies(traces: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Aggregate observed dependency edges across traces."""
+        observations: dict[tuple[str, str], set[str]] = {}
+        for trace in traces:
+            for edge in trace["dependencies"]:
+                key = (edge["source"], edge["target"])
+                observations.setdefault(key, set()).add(trace["trace_id"])
+
+        return [
+            {
+                "source": source,
+                "target": target,
+                "observed_trace_count": len(trace_ids),
+                "trace_ids": sorted(trace_ids),
+            }
+            for (source, target), trace_ids in sorted(observations.items())
+        ]
+
+    def _collect_correlated_logs(
+        self,
+        traces: list[dict[str, Any]],
+        namespace: str,
+        start: datetime,
+        end: datetime,
+    ) -> list[dict[str, Any]]:
+        """Retrieve logs associated with the most recent failed traces."""
+        failed_traces = [trace for trace in traces if trace["has_errors"]]
+        failed_traces.sort(
+            key=lambda trace: max(span["start_time_us"] for span in trace["spans"]),
+            reverse=True,
+        )
+
+        correlated = []
+        for trace in failed_traces[:self.MAX_CORRELATED_TRACES]:
+            trace_id = trace["trace_id"]
+            query = (
+                f'{{namespace={json.dumps(namespace)}}}'
+                ' | json'
+                ' | __error__=""'
+                f' | trace_id={json.dumps(trace_id)}'
+            )
+            logs = self._collect_logs(query=query, start=start, end=end)
+            correlated.append({
+                "trace_id": trace_id,
+                "log_count": len(logs),
+                "logs": logs,
+            })
+        return correlated
 
     def collect(
         self,
@@ -258,6 +343,43 @@ class EvidenceService:
                 )
             )
         )
+
+        # ==============================
+        # JAEGER EVIDENCE
+        # ==============================
+
+        trace_item = self._capture(
+            source=EvidenceSource.JAEGER,
+            name="distributed_traces",
+            operation=lambda: self._collect_traces(service, start, end),
+        )
+        items.append(trace_item)
+
+        if trace_item.status == EvidenceStatus.SUCCESS:
+            traces = trace_item.data
+            items.append(self._capture(
+                source=EvidenceSource.JAEGER,
+                name="service_dependencies",
+                operation=lambda: self._collect_dependencies(traces),
+            ))
+            items.append(self._capture(
+                source=EvidenceSource.LOKI,
+                name="trace_correlated_logs",
+                operation=lambda: self._collect_correlated_logs(traces, namespace, start, end),
+            ))
+        else:
+            # Both derived items require a successful trace query.
+            for source, name in [
+                (EvidenceSource.JAEGER, "service_dependencies"),
+                (EvidenceSource.LOKI, "trace_correlated_logs"),
+            ]:
+                items.append(EvidenceItem(
+                    source=source,
+                    name=name,
+                    status=EvidenceStatus.FAILED,
+                    collected_at=datetime.now(timezone.utc),
+                    error="Required distributed trace evidence is unavailable",
+                ))
 
         # ==============================
         # COLLECTION STATUS

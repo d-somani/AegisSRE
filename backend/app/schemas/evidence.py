@@ -17,7 +17,8 @@ class EvidenceSource(str, Enum):
     PROMETHEUS = "prometheus"
     LOKI = "loki"
     KUBERNETES = "kubernetes"
-
+      # Distributed traces and span evidence.
+    JAEGER = "jaeger"
 
 class EvidenceStatus(str, Enum):
     """

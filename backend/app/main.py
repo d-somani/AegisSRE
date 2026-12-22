@@ -44,6 +44,10 @@ logging.basicConfig(
 logger = logging.getLogger(__name__)
 
 
+# Single source of truth for the application version.
+APP_VERSION = "0.5.0"
+
+
 # Initialize FastAPI.
 app = FastAPI(
     title="AegisSRE Incident Management API",
@@ -51,7 +55,7 @@ app = FastAPI(
         "Incident ingestion and management backend "
         "for the AegisSRE autonomous SRE platform."
     ),
-    version="0.4.0"
+    version=APP_VERSION
 )
 
 
@@ -99,7 +103,7 @@ def root():
 
     return {
         "service": "aegis-backend",
-        "version": "0.4.0",
+        "version": APP_VERSION,
         "storage": "postgresql"
     }
 
