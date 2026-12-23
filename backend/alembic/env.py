@@ -16,6 +16,7 @@ from app.core.database import (
 # This import registers the incidents table
 # in Base.metadata.
 from app.models.incident import IncidentModel
+from app.models.diagnosis import DiagnosisModel
 
 # Register the evidence table in SQLAlchemy metadata.
 from app.models.evidence import EvidenceBundleModel

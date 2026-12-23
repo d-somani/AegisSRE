@@ -28,6 +28,8 @@ def db(monkeypatch):
     schema = "case_" + uuid4().hex
     engine = create_engine(get_database_url(), connect_args={"options": f"-csearch_path={schema}"})
     with engine.begin() as conn:
+        assert conn.scalar(text("SELECT current_database()")) == os.environ["POSTGRES_DB"]
+        assert conn.scalar(text("SELECT current_database()")).startswith("day12_test_")
         conn.execute(text(f"CREATE SCHEMA {schema}"))
         Base.metadata.create_all(conn)
     factory = sessionmaker(engine, expire_on_commit=False)

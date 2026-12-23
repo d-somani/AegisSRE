@@ -226,6 +226,10 @@ class KubernetesClient:
                 "name": pod.metadata.name,
                 "uid": pod.metadata.uid,
                 "namespace": pod.metadata.namespace,
+                # Preserve selector and spec identity for later OOM attribution.
+                # Older bundles lack these fields and must abstain when unsure.
+                "labels": {"app": (pod.metadata.labels or {}).get("app")},
+                "container_names": [container.name for container in pod.spec.containers],
                 "node": pod.spec.node_name,
                 "phase": pod.status.phase,
                 "reason": pod.status.reason,
