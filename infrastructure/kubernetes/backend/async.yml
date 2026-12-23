@@ -1,0 +1,84 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aegis-publisher
+  namespace: aegis-system
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app: aegis-publisher}
+  template:
+    metadata:
+      labels: {app: aegis-publisher}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      containers:
+        - name: publisher
+          image: aegis-backend:0.6.0
+          imagePullPolicy: Never
+          command: ["python", "-m", "app.services.job_runner", "publisher"]
+          envFrom:
+            - secretRef: {name: aegis-postgres-secret}
+          env:
+            - name: RABBITMQ_USER
+              valueFrom:
+                secretKeyRef: {name: aegis-rabbitmq-secret, key: RABBITMQ_DEFAULT_USER}
+            - name: RABBITMQ_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: aegis-rabbitmq-secret, key: RABBITMQ_DEFAULT_PASS}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {cpu: 500m, memory: 256Mi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: aegis-worker
+  namespace: aegis-system
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate
+  selector:
+    matchLabels: {app: aegis-worker}
+  template:
+    metadata:
+      labels: {app: aegis-worker}
+    spec:
+      serviceAccountName: aegis-investigator
+      automountServiceAccountToken: true
+      enableServiceLinks: false
+      containers:
+        - name: worker
+          image: aegis-backend:0.6.0
+          imagePullPolicy: Never
+          command: ["python", "-m", "app.services.job_runner", "worker"]
+          envFrom:
+            - secretRef: {name: aegis-postgres-secret}
+          env:
+            - name: RABBITMQ_USER
+              valueFrom:
+                secretKeyRef: {name: aegis-rabbitmq-secret, key: RABBITMQ_DEFAULT_USER}
+            - name: RABBITMQ_PASSWORD
+              valueFrom:
+                secretKeyRef: {name: aegis-rabbitmq-secret, key: RABBITMQ_DEFAULT_PASS}
+            - {name: KUBERNETES_IN_CLUSTER, value: "true"}
+            - {name: PROMETHEUS_URL, value: "http://prometheus.aegis-monitoring:9090"}
+            - {name: LOKI_URL, value: "http://loki.aegis-monitoring:3100"}
+            - {name: JAEGER_URL, value: "http://jaeger.aegis-monitoring:16686"}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 50m, memory: 96Mi}
+            limits: {cpu: 500m, memory: 256Mi}

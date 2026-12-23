@@ -1,0 +1,44 @@
+# Headless Service for stable StatefulSet pod identity.
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: rabbitmq-headless
+  namespace: aegis-system
+
+spec:
+  clusterIP: None
+
+  selector:
+    app: rabbitmq
+
+  ports:
+    - name: amqp
+      port: 5672
+      targetPort: amqp
+
+---
+# Regular ClusterIP Service for application clients.
+apiVersion: v1
+kind: Service
+
+metadata:
+  name: rabbitmq
+  namespace: aegis-system
+
+spec:
+  type: ClusterIP
+
+  selector:
+    app: rabbitmq
+
+  ports:
+    # Producers and consumers connect here.
+    - name: amqp
+      port: 5672
+      targetPort: amqp
+
+    # Management dashboard and HTTP management API.
+    - name: management
+      port: 15672
+      targetPort: management

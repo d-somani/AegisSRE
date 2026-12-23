@@ -82,3 +82,11 @@ Desktop.ini
 kubeconfig
 kubeconfig.yaml
 .kube/
+
+# Private certificates and encryption keys
+*.pfx
+*.p12
+
+# Database backup files
+*.dump
+*.bak

@@ -34,6 +34,12 @@ class InvestigationService:
         window_minutes: int = 15,
         evaluation_time: datetime | None = None,
     ) -> EvidenceBundle:
+        bundle = self.collect(incident_id, window_minutes, evaluation_time)
+        return self.evidence_repository.save(bundle)
+
+    def collect(
+        self, incident_id: UUID, window_minutes: int = 15, evaluation_time: datetime | None = None,
+    ) -> EvidenceBundle:
         """Collect evidence for the incident over the requested observation window."""
         # Reject invalid observation windows before database or external API operations.
         if not 1 <= window_minutes <= 60:
@@ -56,4 +62,4 @@ class InvestigationService:
             window_minutes=window_minutes,
             evaluation_time=evaluation_time,
         )
-        return self.evidence_repository.save(bundle)
+        return bundle

@@ -19,6 +19,12 @@ from app.models.incident import IncidentModel
 
 # Register the evidence table in SQLAlchemy metadata.
 from app.models.evidence import EvidenceBundleModel
+
+# Import models so their table definitions
+# are registered with SQLAlchemy Base.metadata.
+
+from app.models.investigation_job import InvestigationJobModel
+from app.models.outbox_event import OutboxEventModel
 # Access the Alembic configuration.
 config = context.config
 

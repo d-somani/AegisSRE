@@ -1,0 +1,147 @@
+apiVersion: apps/v1
+kind: StatefulSet
+
+metadata:
+  name: rabbitmq
+  namespace: aegis-system
+
+spec:
+  # Governing Service for stable network identity.
+  serviceName: rabbitmq-headless
+
+  # Single-node broker for our local environment.
+  replicas: 1
+
+  selector:
+    matchLabels:
+      app: rabbitmq
+
+  template:
+    metadata:
+      labels:
+        app: rabbitmq
+
+    spec:
+      # RabbitMQ does not need Kubernetes API access.
+      automountServiceAccountToken: false
+
+      terminationGracePeriodSeconds: 60
+
+      securityContext:
+        # RabbitMQ container user and volume group.
+        runAsNonRoot: true
+        runAsUser: 999
+        runAsGroup: 999
+        fsGroup: 999
+
+        seccompProfile:
+          type: RuntimeDefault
+
+      containers:
+        - name: rabbitmq
+
+          # Management variant includes the web dashboard.
+          image: rabbitmq:4.1.0-management
+          imagePullPolicy: IfNotPresent
+
+          ports:
+            - name: amqp
+              containerPort: 5672
+
+            - name: management
+              containerPort: 15672
+
+          # Load credentials and default virtual host.
+          envFrom:
+            - secretRef:
+                name: aegis-rabbitmq-secret
+
+          env:
+            # Stable Erlang node identity.
+            # Important when reusing persistent broker data.
+            - name: RABBITMQ_NODENAME
+              value: rabbit@rabbitmq-0
+
+          securityContext:
+            allowPrivilegeEscalation: false
+
+            capabilities:
+              drop:
+                - ALL
+
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+
+            limits:
+              cpu: 500m
+              memory: 512Mi
+
+          # Give RabbitMQ sufficient time to initialize.
+          startupProbe:
+            exec:
+              command:
+                - rabbitmq-diagnostics
+                - -q
+                - ping
+
+            periodSeconds: 10
+            timeoutSeconds: 10
+            failureThreshold: 30
+
+          # Check whether RabbitMQ is running.
+          readinessProbe:
+            exec:
+              command:
+                - rabbitmq-diagnostics
+                - -q
+                - check_running
+
+            periodSeconds: 20
+            timeoutSeconds: 10
+            failureThreshold: 3
+
+          # Restart the container if the broker
+          # becomes persistently unresponsive.
+          livenessProbe:
+            exec:
+              command:
+                - rabbitmq-diagnostics
+                - -q
+                - ping
+
+            periodSeconds: 30
+            timeoutSeconds: 10
+            failureThreshold: 3
+
+          volumeMounts:
+            # Persistent broker metadata and messages.
+            - name: rabbitmq-data
+              mountPath: /var/lib/rabbitmq
+
+            # Mount our configuration file.
+            - name: rabbitmq-config
+              mountPath: /etc/rabbitmq/conf.d/90-aegis.conf
+              subPath: rabbitmq.conf
+              readOnly: true
+
+      volumes:
+        - name: rabbitmq-config
+          configMap:
+            name: rabbitmq-config
+
+  # Automatically create a PVC for each StatefulSet pod.
+  volumeClaimTemplates:
+    - metadata:
+        name: rabbitmq-data
+
+      spec:
+        accessModes:
+          - ReadWriteOnce
+
+        storageClassName: standard
+
+        resources:
+          requests:
+            storage: 1Gi

@@ -1,0 +1,29 @@
+apiVersion: v1
+kind: ConfigMap
+
+metadata:
+  name: rabbitmq-config
+  namespace: aegis-system
+
+data:
+  rabbitmq.conf: |
+    # Port used by producers and consumers.
+    listeners.tcp.default = 5672
+
+    # Port used by the management dashboard.
+    management.tcp.port = 15672
+
+    # Trigger memory-based publisher flow control
+    # at approximately 256 MiB of broker memory.
+    vm_memory_high_watermark.absolute = 256MiB
+
+    # Block publishers when available disk space
+    # falls below this threshold.
+    disk_free_limit.absolute = 500MB
+
+    # Detect broken or inactive network connections.
+    heartbeat = 60
+
+    # Send logs to container standard output.
+    log.console = true
+    log.console.level = info
