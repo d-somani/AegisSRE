@@ -45,7 +45,7 @@ logger = logging.getLogger(__name__)
 
 
 # Single source of truth for the application version.
-APP_VERSION = "0.7.1"
+APP_VERSION = "0.8.0"
 
 
 # Initialize FastAPI.
@@ -68,6 +68,8 @@ from app.routers import investigation_jobs
 app.include_router(investigation_jobs.router)
 from app.routers import diagnoses
 app.include_router(diagnoses.router)
+from app.routers import ai_diagnoses
+app.include_router(ai_diagnoses.router)
 
 
 # Handle operational database failures.

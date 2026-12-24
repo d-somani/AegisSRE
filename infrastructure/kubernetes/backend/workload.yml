@@ -42,7 +42,7 @@ spec:
 
         - name: aegis-backend
 
-          image: aegis-backend:0.7.1
+          image: aegis-backend:0.8.0
           imagePullPolicy: Never
 
           ports:
@@ -57,6 +57,10 @@ spec:
                 name: aegis-postgres-secret
 
           env:
+
+            # Optional local model reasoning requires explicit provisioning.
+            - name: AI_ENABLED
+              value: "false"
 
             # Internal Kubernetes DNS hostname.
             - name: POSTGRES_HOST

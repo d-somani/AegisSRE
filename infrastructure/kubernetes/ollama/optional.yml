@@ -1,0 +1,61 @@
+# Optional only. Do not apply without measured memory headroom.
+apiVersion: v1
+kind: PersistentVolumeClaim
+metadata:
+  name: ollama-models
+  namespace: aegis-system
+spec:
+  accessModes: [ReadWriteOnce]
+  resources:
+    requests: {storage: 3Gi}
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ollama
+  namespace: aegis-system
+spec:
+  replicas: 1
+  strategy: {type: Recreate}
+  selector:
+    matchLabels: {app: ollama}
+  template:
+    metadata:
+      labels: {app: ollama}
+    spec:
+      automountServiceAccountToken: false
+      enableServiceLinks: false
+      securityContext: {fsGroup: 10001}
+      containers:
+        - name: ollama
+          image: ollama/ollama:0.13.5
+          args: [serve]
+          env:
+            - {name: HOME, value: /models}
+            - {name: OLLAMA_MODELS, value: /models}
+            - {name: OLLAMA_NUM_PARALLEL, value: "1"}
+            - {name: OLLAMA_MAX_LOADED_MODELS, value: "1"}
+            - {name: OLLAMA_CONTEXT_LENGTH, value: "2048"}
+            - {name: OLLAMA_KEEP_ALIVE, value: "0"}
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 10001
+            allowPrivilegeEscalation: false
+            capabilities: {drop: [ALL]}
+          ports: [{name: http, containerPort: 11434}]
+          resources:
+            requests: {cpu: 250m, memory: 1536Mi}
+            limits: {cpu: "2", memory: 2Gi}
+          volumeMounts: [{name: models, mountPath: /models}]
+      volumes:
+        - name: models
+          persistentVolumeClaim: {claimName: ollama-models}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ollama
+  namespace: aegis-system
+spec:
+  selector: {app: ollama}
+  ports: [{name: http, port: 11434, targetPort: http}]
