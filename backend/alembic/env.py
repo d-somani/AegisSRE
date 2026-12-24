@@ -18,6 +18,7 @@ from app.core.database import (
 from app.models.incident import IncidentModel
 from app.models.diagnosis import DiagnosisModel
 from app.models.ai_diagnosis import AIDiagnosisModel
+from app.models.remediation import RemediationPlanModel
 
 # Register the evidence table in SQLAlchemy metadata.
 from app.models.evidence import EvidenceBundleModel

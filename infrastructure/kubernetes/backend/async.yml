@@ -17,7 +17,7 @@ spec:
       enableServiceLinks: false
       containers:
         - name: publisher
-          image: aegis-backend:0.8.0
+          image: aegis-backend:0.9.0
           imagePullPolicy: Never
           command: ["python", "-m", "app.services.job_runner", "publisher"]
           envFrom:
@@ -58,7 +58,7 @@ spec:
       enableServiceLinks: false
       containers:
         - name: worker
-          image: aegis-backend:0.8.0
+          image: aegis-backend:0.9.0
           imagePullPolicy: Never
           command: ["python", "-m", "app.services.job_runner", "worker"]
           envFrom:
